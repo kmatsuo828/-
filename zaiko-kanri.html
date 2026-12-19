@@ -1581,8 +1581,8 @@ body.font-xl #priceMakerFilter{width:124px;}
     <div class="modal-handle"></div>
     <div class="modal-title">📋 見積書作成</div>
     <div id="dashboardPrices" style="margin:8px 0">
-      <button type="button" class="btn btn-blue btn-full" onclick="openDashboardPrices()">業務ダッシュボードの価格で新規見積</button>
-      <div style="font-size:12px;margin-top:5px">下の在庫・商品マスタは別価格です。連携版の保存履歴は端末別です。</div>
+      <button type="button" class="btn btn-blue btn-full" onclick="openDashboardPrices()">価格連携版を開く・履歴を同期</button>
+      <div style="font-size:12px;margin-top:5px">下の在庫・商品マスタは別価格です。端末間の履歴同期は認証付き連携版で利用できます。この画面の新規見積は端末内保存です。</div>
     </div>
     <div class="form-group" style="margin-bottom:8px;">
       <label class="form-label">件名</label>
@@ -1596,6 +1596,15 @@ body.font-xl #priceMakerFilter{width:124px;}
         <button class="maker-combo-toggle" type="button" onclick="toggleCustomerDropdown('quote-customer','quoteCustDD')">▼</button>
         <div class="maker-dropdown" id="quoteCustDD"></div>
       </div>
+    </div>
+    <div style="margin-bottom:12px">
+      <label style="font-size:13px;font-weight:bold" for="account-rate">得意先別掛率（%）</label>
+      <div style="display:flex;gap:6px;margin:5px 0">
+        <input id="account-rate" class="form-input" inputmode="decimal" style="width:85px" placeholder="掛率">
+        <button class="btn btn-blue" type="button" onclick="storeAccount(false)">登録・適用</button>
+        <button class="btn btn-secondary" type="button" onclick="storeAccount(true)">解除</button>
+      </div>
+      <div id="account-hint" style="font-size:12px"></div>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:10px;">
       <div class="form-group" style="flex:1;margin:0;"><label class="form-label">発行日</label><input type="date" class="form-input" id="quote-date"></div>
@@ -1643,7 +1652,8 @@ body.font-xl #priceMakerFilter{width:124px;}
       <div id="quote-rate-info" role="status" style="font-size:13px;color:var(--green)"></div>
     </div>
     <div id="quote-lines"></div>
-    <div id="quote-total" style="margin-bottom:10px;"></div>
+    <div id="loss-alert" role="alert" style="color:#a31c15;font-weight:bold"></div>
+    <div id="quote-total"  style="margin-bottom:10px;"></div>
     <div id="quote-sync-notice"></div>
 
     <div class="form-group" style="margin-bottom:10px;">
@@ -4487,7 +4497,7 @@ function populateCustomerDropdown(inputId, ddId){
 function openCustomerDropdown(i,d){populateCustomerDropdown(i,d);document.getElementById(d).classList.add('open');}
 function toggleCustomerDropdown(i,d){const dd=document.getElementById(d);if(dd.classList.contains('open')){dd.classList.remove('open');}else{populateCustomerDropdown(i,d);dd.classList.add('open');}}
 function filterCustomerDropdown(i,d){populateCustomerDropdown(i,d);document.getElementById(d).classList.add('open');}
-function selectCustomer(i,d,name){document.getElementById(i).value=name;document.getElementById(d).classList.remove('open');}
+function selectCustomer(i,d,name){document.getElementById(i).value=name;if(i==='quote-customer')changeAccount();document.getElementById(d).classList.remove('open');}
 
 document.addEventListener('click',e=>{
   if(!e.target.closest('.maker-combo')){
@@ -5340,9 +5350,9 @@ function addLineFromMaster(target,i){
   var r=_msResults[target] && _msResults[target][i]; if(!r) return;
   var v=_msParse(r);
   if(target==='quote'){
-    var rate=(v.teika>0&&v.sell>0)?Math.round(v.sell/v.teika*100):0;
-    quoteLines.push({pid:null,maker:v.maker||'その他',name:v.name,hinmei:v.hinmei,qty:1,teika:v.teika,rate:rate,tanka:v.sell,bikou:''});
-    renderQuoteLines();
+    var rate=(v.teika>0&&v.sell>0)?actualQuoteRate(v.teika,v.sell):0;
+    quoteLines.push({pid:null,cost:priceUnlocked?r.cost||0:0,maker:v.maker||'その他',name:v.name,hinmei:v.hinmei,qty:1,teika:v.teika,rate:rate,tanka:v.sell,bikou:''});
+    applyAccount(quoteLines.at(-1));renderQuoteLines();
   }else if(target==='cert'){
     certLines.push({name:(v.maker?v.maker+'　':'')+v.name,hinmei:v.hinmei,qty:1,unit:v.unit||'個',ddate:_certDefaultDate()});
     renderCertLines();
@@ -5414,8 +5424,8 @@ async function findDashboardPrices(){
       b.style.cssText='margin:5px 0;text-align:left;white-space:normal;display:block;overflow-wrap:anywhere';
       b.textContent=[r['メーカー'],r['品番'],r['品名']].filter(Boolean).join(' ')+' ｜ '+(usable?'定価 '+fmt(value):'定価要確認')+' ＋';
       b.onclick=function(){
-        quoteLines.push({pid:null,maker:r['メーカー']||'その他',name:r['品番']||'',hinmei:r['品名']||'',qty:1,teika:usable?value:0,tanka:0,rate:0,bikou:''});
-        renderQuoteLines();box.textContent='追加しました。売値または掛率を入力してください。';
+        quoteLines.push({pid:null,cost:usable&&Number.isSafeInteger(r['仕入値'])&&r['仕入値']>0?r['仕入値']:0,maker:r['メーカー']||'その他',name:r['品番']||'',hinmei:r['品名']||'',qty:1,teika:usable?value:0,tanka:0,rate:0,bikou:''});
+        applyAccount(quoteLines.at(-1));renderQuoteLines();box.textContent='追加しました。売値と仕入単価を確認してください。';
       };
       box.append(b);
     });
@@ -5425,7 +5435,7 @@ function openQuote(){
   document.getElementById('saved-quotes-list').style.display='none';
   resetQuoteRate();
   quoteLines=[];
-  _editingQuoteId=null;
+  _editingQuoteId=null;revisionAtEdit=0;
   _quoteView=null;
   document.getElementById('quote-staff').value=document.getElementById('quote-staff').defaultValue;
   if(privateQuote){
@@ -5435,7 +5445,7 @@ function openQuote(){
   }
   _clearQuoteSyncNotice();
   document.getElementById('quote-title').value='';
-  document.getElementById('quote-customer').value='';
+  document.getElementById('quote-customer').value='';showCustomerRate();
   var qfn=document.getElementById('quote-footer-note'); if(qfn) qfn.value='';
   var qst=document.getElementById('quote-show-teika'); if(qst) qst.checked=true;
   var qsr=document.getElementById('quote-show-rate'); if(qsr) qsr.checked=true;
@@ -5508,10 +5518,10 @@ function addQuoteLineByPid(pid){
   var p=data.products.find(function(x){return x.id===pid;});
   if(!p) return;
   var teika=p.teika||0, tanka=p.sell||0;
-  var rate=(teika>0&&tanka>0)?Math.round(tanka/teika*100):0;
+  var rate=(teika>0&&tanka>0)?actualQuoteRate(teika,tanka):0;
   var hinmeiParts=[p.category||'',p.series?p.series+'シリーズ':''].filter(Boolean);
-  quoteLines.push({pid:p.id,maker:p.maker||'その他',name:p.name,hinmei:hinmeiParts.join(' '),qty:qty,teika:teika,rate:rate,tanka:tanka,bikou:''});
-  renderQuoteLines();
+  quoteLines.push({pid:p.id,cost:priceUnlocked?p.cost||0:0,maker:p.maker||'その他',name:p.name,hinmei:hinmeiParts.join(' '),qty:qty,teika:teika,rate:rate,tanka:tanka,bikou:''});
+  applyAccount(quoteLines.at(-1));renderQuoteLines();
 }
 function addQuoteLineManual(){
   quoteLines.push({pid:null,maker:'その他',name:'',hinmei:'',qty:1,teika:0,rate:0,tanka:0,bikou:''});
@@ -5554,7 +5564,7 @@ function importQuoteData(q){
     var teika=Number(L.teika)||0, tanka=Number(L.tanka)||0;
     var line={pid:null,maker:(L.maker||'その他'),name:L.name||'',hinmei:L.hinmei||'',
       qty:qty,teika:teika,
-      rate:(teika>0&&tanka>0)?Math.round(tanka/teika*100):0,
+      rate:(teika>0&&tanka>0)?actualQuoteRate(teika,tanka):0,
       tanka:tanka,bikou:L.bikou||''};
     quoteLines.push(line);
     // 商品マスタとの照合には、見積側に書かれたメーカーをそのまま使う（未指定の「その他」は空として扱う）
@@ -5610,7 +5620,7 @@ async function handleQuotePhoto(event){
       var teika=p?(p.teika||0):0;
       var tanka=(it.tanka&&it.tanka>0)?it.tanka:(p?(p.sell||0):0);
       if(!p) p=await ensureProductExists(it.name, it.maker, '', tanka);
-      var rate=(teika>0&&tanka>0)?Math.round(tanka/teika*100):0;
+      var rate=(teika>0&&tanka>0)?actualQuoteRate(teika,tanka):0;
       quoteLines.push({pid:p?p.id:null,maker:it.maker||(p?p.maker:'')||'その他',name:it.name||'',hinmei:it.hinmei||'',qty:_quoteQty(it.qty),teika:teika,rate:rate,tanka:tanka,bikou:''});
     }
     renderQuoteLines();
@@ -5678,6 +5688,7 @@ function applyQuoteRate(all){
   if(!targets.length) return alert('対象行がありません。定価と売値を確認してください。');
   if(all&&!confirm('定価のある'+targets.length+'行の売値を掛率'+points/100+'%で上書きしますか？')) return;
   targets.forEach(function(L){
+    delete L.autoCustomer; L.manualPrice=true;
     L.ratePoints=points; L.rate=points/100; L.tanka=rateYen(L.teika,points);
   });
   renderQuoteLines();
@@ -5685,6 +5696,7 @@ function applyQuoteRate(all){
 }
 function _quoteRecalc(i,source){
   var line=quoteLines[i], input=document.getElementById('q-rate-'+i);
+  if(source==='sell'||source==='rate'){delete line.autoCustomer;line.manualPrice=true;}
   if(source==='sell'){
     delete line.ratePoints; input.value=''; input.setCustomValidity('');
   }
@@ -5700,17 +5712,24 @@ function _quoteRecalc(i,source){
     input.setCustomValidity('先に定価を入力してください');
     delete line.ratePoints;
   }
+  if(teika!==line.teika&&!tanka&&!line.manualPrice){
+    line.teika=teika;applyAccount(line);
+    if(line.ratePoints) input.value=line.ratePoints/100;
+  }
   if(line.ratePoints){
     tanka=Number.isSafeInteger(teika)&&teika>0?rateYen(teika,line.ratePoints):0;
     document.getElementById('q-tanka-'+i).value=tanka;
   }
   quoteLines[i].teika=teika; quoteLines[i].tanka=tanka;
   quoteLines[i].qty=_quoteQty((document.getElementById('q-qty-'+i)||{value:1}).value);
+  if(line.name!==document.getElementById('q-name-'+i).value&&line.cost){
+    line.cost=0;document.getElementById('cost-'+i).value='';
+  }
   quoteLines[i].name=(document.getElementById('q-name-'+i)||{value:''}).value;
   quoteLines[i].hinmei=(document.getElementById('q-hinmei-'+i)||{value:''}).value;
   quoteLines[i].maker=(document.getElementById('q-maker-'+i)||{value:''}).value||'その他';
   quoteLines[i].bikou=(document.getElementById('q-bikou-'+i)||{value:''}).value;
-  quoteLines[i].rate=line.ratePoints?line.ratePoints/100:(teika>0&&tanka>0)?Math.round(tanka/teika*100):0;
+  quoteLines[i].rate=line.ratePoints?line.ratePoints/100:(teika>0&&tanka>0)?actualQuoteRate(teika,tanka):0;
   // 金額だけ即時更新
   var amt=quoteLines[i].qty*tanka;
   var amtEl=document.getElementById('q-amt-'+i); if(amtEl) amtEl.textContent=fmt(amt);
@@ -5720,7 +5739,7 @@ function _quoteRecalc(i,source){
 async function _quoteLineBlur(i){
   if(privateQuote)return;
   var L=quoteLines[i]; if(!L||!L.name||L.pid) return; // 既に登録済み商品を選択済みならスキップ
-  var p=await ensureProductExists(L.name, L.maker, '', L.tanka);
+  var p=await ensureProductExists(L.name, L.maker, '', 0);
   if(p) L.pid=p.id;
 }
 function renderQuoteLines(){
@@ -5745,6 +5764,7 @@ function renderQuoteLines(){
       +'<div style="flex:1;"><div class="ql-lbl" style="color:var(--green);">単価(売値)</div><input type="number" id="q-tanka-'+i+'" value="'+esc(L.tanka)+'" min="0" class="form-input ql-num" style="text-align:right;" oninput="_quoteRecalc('+i+',&quot;sell&quot;)"></div>'
       +'<div style="flex:1;text-align:right;"><div class="ql-lbl">金額</div><div id="q-amt-'+i+'" class="ql-amt">'+fmt(amt)+'</div></div>'
       +'</div>'
+      +'<div style="display:flex;align-items:center;gap:5px;padding:5px 0;font-size:12px"><label for="cost-'+i+'">仕入単価<br>社内用</label><input class="form-input ql-num" id="cost-'+i+'" type="number" min="0" step="1" style="width:82px" value="'+esc(L.cost||'')+'" oninput="quoteLines['+i+'].cost=Number(this.value)||0;updateMargins()"><strong id="margin-'+i+'" style="flex:1;overflow-wrap:anywhere"></strong></div>'
       +'<div class="ql-bikou">'
       +'<input type="text" id="q-bikou-'+i+'" value="'+esc(L.bikou)+'" placeholder="備考・記号（任意）" class="form-input ql-input-sm" style="flex:1;" oninput="_quoteRecalc('+i+')">'
       +'<button type="button" onclick="insertQuoteStock('+i+')" class="ql-stock-btn">🏢 マツオ在庫</button>'
@@ -5754,6 +5774,7 @@ function renderQuoteLines(){
   renderQuoteTotal();
 }
 function renderQuoteTotal(){
+  updateMargins();
   var sub=quoteLines.reduce(function(s,L){return s+(L.qty*L.tanka);},0);
   var tax=Math.floor(sub*0.1);
   var tot=sub+tax;
@@ -5937,13 +5958,14 @@ function fitQuotePreview(){
 }
 window.addEventListener('resize',fitQuotePreview);
 function generateQuotePdf(){
-  var invalid=document.querySelector('#quote-lines [id^="q-rate-"]:invalid');
+  var invalid=document.querySelector('#quote-lines [id^="q-rate-"]:invalid,#quote-lines [id^="cost-"]:invalid');
   if(invalid){invalid.reportValidity();return;}
   if(quoteLines.some(function(L){return L.ratePoints&&!(Number.isSafeInteger(L.teika)&&L.teika>0);})) return alert('掛率を指定した明細に定価を入力してください。');
   if(!quoteLines.length){ alert('明細を1件以上追加してください'); return; }
-  if(privateQuote&&quoteLines.some(L=>!L.tanka)&&!confirm('売値が未入力の行を含みます。PDFを作成しますか？'))return;
+  if(quoteLines.some(L=>L.cost>L.tanka&&L.tanka>0)&&!confirm('赤字の明細があります。この売値でPDFを作成しますか？'))return;
+  if(quoteLines.some(L=>!L.tanka)&&!confirm('売値が未入力の行を含みます。PDFを作成しますか？'))return;
   var q=_collectQuoteFormData();
-  if(!privateQuote&&q.customer) addCustomerIfNew(q.customer);
+  // 宛先を公開側の得意先マスタに自動送信しない。
   document.getElementById('pdf-content').innerHTML=buildQuoteHtml(q);
   if(closeModal('modalQuote')===false) return;
   // document.title をPDFファイル名に設定（Safariでは印刷時のファイル名になる）
@@ -5975,7 +5997,7 @@ function _loadSavedQuotes(){
 function _saveSavedQuotes(arr){
   try{ localStorage.setItem(QUOTE_STORAGE_KEY,JSON.stringify(arr)); }
   catch(e){ alert('端末に見積を保存できません。空き容量と保存設定を確認してください。'); return false; }
-  _docSyncPush('saved_quotes');
+  return true;
 }
 function _cleanupOldQuotes(){
   var list=_loadSavedQuotes();
@@ -5996,6 +6018,7 @@ function saveCurrentQuote(){
     list.unshift(_lastQuoteData);
   }
   if(_saveSavedQuotes(list)===false) return;
+  if(privateQuote)queueRecord('q:'+_lastQuoteData.id,_lastQuoteData,revisionAtEdit);
   alert('✅ 見積書を保存しました\n「'+_lastQuoteData.filename+'」');
 }
 // ─── 見積書の自動保存（モーダルを閉じるとき自動で保存） ───────────
@@ -6010,7 +6033,7 @@ function _collectQuoteFormData(){
     el=document.getElementById('q-teika-'+i); if(el) quoteLines[i].teika=parseFloat(el.value)||0;
     el=document.getElementById('q-tanka-'+i); if(el) quoteLines[i].tanka=parseFloat(el.value)||0;
     el=document.getElementById('q-bikou-'+i); if(el) quoteLines[i].bikou=el.value;
-    quoteLines[i].rate=quoteLines[i].ratePoints?quoteLines[i].ratePoints/100:(quoteLines[i].teika>0&&quoteLines[i].tanka>0)?Math.round(quoteLines[i].tanka/quoteLines[i].teika*100):0;
+    quoteLines[i].rate=quoteLines[i].ratePoints?quoteLines[i].ratePoints/100:(quoteLines[i].teika>0&&quoteLines[i].tanka>0)?actualQuoteRate(quoteLines[i].teika,quoteLines[i].tanka):0;
   }
   var title=(document.getElementById('quote-title').value||'').trim();
   var cust=(document.getElementById('quote-customer').value||'').trim();
@@ -6033,6 +6056,7 @@ function _autoSaveQuoteDraft(){
   var list=_cleanupOldQuotes();
   // 編集中の文書IDで上書き先を特定（IDの無い旧データのみ件名+日付のファイル名でフォールバック）
   var existIdx=list.findIndex(function(q){return q.id===qd.id;});
+  if(existIdx>=0&&JSON.stringify({...list[existIdx],createdAt:qd.createdAt})===JSON.stringify(qd))return true;
   if(existIdx>=0 && list[existIdx].customer && !qd.customer &&
       !confirm('保存済みの宛先を空欄に変更しますか？')) return false;
   if(existIdx>=0){
@@ -6040,7 +6064,9 @@ function _autoSaveQuoteDraft(){
   }else{
     list.unshift(qd);
   }
-  return _saveSavedQuotes(list);
+  if(_saveSavedQuotes(list)===false)return false;
+  if(privateQuote)queueRecord('q:'+qd.id,qd,revisionAtEdit);
+  return true;
 }
 // closeQuoteModal: 閉じるとき自動保存してからモーダルを閉じる
 function closeQuoteModal(){
@@ -6085,6 +6111,7 @@ function renderSavedQuotes(){
       +'<div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+esc(doc.title||'（件名なし）')+'</div>'
       +'<div style="font-size:11px;color:var(--ink3);">'+esc(cust)+' ｜ '+esc(d)+' ｜ ¥'+(doc.total||0).toLocaleString()+'</div>'
       +'</div>'
+      +'<button onclick="duplicateQuote('+i+')" style="background:var(--blue);color:white;border:0;border-radius:6px;padding:6px;font-size:11px;white-space:nowrap">複製</button>'
       +'<button onclick="editSavedQuote('+i+')" style="background:var(--green);color:#fff;border:none;border-radius:6px;padding:6px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">✏️編集</button>'
       +'<button onclick="openSavedQuote('+i+')" style="background:var(--blue);color:#fff;border:none;border-radius:6px;padding:6px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">📄表示</button>'
       +'<button onclick="deleteSavedQuote('+i+')" style="background:var(--accent);color:#fff;border:none;border-radius:6px;padding:6px 8px;font-size:11px;font-weight:700;cursor:pointer;">✕</button>'
@@ -6103,6 +6130,7 @@ function openSavedQuote(idx){
   // 明細データからHTMLを再生成（旧形式の保存データはq.htmlをフォールバック使用）
   document.getElementById('pdf-content').innerHTML=(q.lines&&q.lines.length)?buildQuoteHtml(q):(q.html||'');
   document.title=q.filename||'御見積書';
+  revisionAtEdit=getMap(qRevs)['q:'+q.id]||0;
   _lastQuoteData=q;
   _pdfDocType='quote';
   document.getElementById('pdf-preview').style.display='block';
@@ -6135,6 +6163,8 @@ function editSavedQuote(idx){
   // 編集中の文書ID（保存時の上書き先特定に使う。indexは一覧の並び替えで
   // ズレるため使わない）
   _editingQuoteId=q.id;
+  revisionAtEdit=getMap(qRevs)['q:'+q.id]||0;
+  showCustomerRate();
   // 保存済み一覧を閉じて明細を描画
   document.getElementById('saved-quotes-list').style.display='none';
   document.getElementById('quoteCustDD').classList.remove('open');
@@ -6148,7 +6178,7 @@ function deleteSavedQuote(idx){
   var q=list[idx]; if(!q) return;
   if(q.id&&q.id===_editingQuoteId) return alert('編集中です。いったん閉じてから削除してください。');
   if(!confirm('「'+(q.title||q.filename)+'」を削除しますか？')) return;
-  _tombAdd('saved_quotes', q.filename,q.id);
+  if(privateQuote)queueRecord('q:'+_quoteKey(q).slice(3),null);
   list.splice(idx,1);
   _saveSavedQuotes(list);
   renderSavedQuotes();
@@ -6187,6 +6217,7 @@ function _tombAdd(kind, filename,id){
 }
 // 変更をSupabaseへ反映（0.8秒デバウンス・失敗しても静かにローカル運用継続）
 function _docSyncPush(kind){
+  if(kind==='saved_quotes')return;
   if(!HAS_SETTINGS) return;
   clearTimeout(_docSyncTimers[kind]);
   _docSyncTimers[kind]=setTimeout(async function(){
@@ -6200,6 +6231,7 @@ function _docSyncPush(kind){
 }
 // 起動時にSupabaseから取得してローカルとマージ（filenameキー・createdAtが新しい方を採用）
 async function _docSyncPull(kind){
+  if(kind==='saved_quotes')return;
   if(!HAS_SETTINGS) return;
   try{
     var rows=await supaFetch('app_settings?key=eq.'+kind+'&select=value');
@@ -8264,7 +8296,7 @@ function _b64urlEncode(str){
 }
 // 見積データからリンクを生成してクリップボードにコピー（他端末への受け渡し用）
 function copyQuoteLink(q){
-  var url=location.origin+location.pathname+'#quote='+_b64urlEncode(JSON.stringify(q||collectQuoteData()));
+  var url=location.origin+location.pathname+'#quote='+_b64urlEncode(JSON.stringify(q||_collectQuoteFormData(),(key,v)=>['cost','autoCustomer','manualPrice'].includes(key)?undefined:v));
   if(navigator.clipboard) navigator.clipboard.writeText(url);
   return url;
 }
@@ -8322,5 +8354,180 @@ document.addEventListener('DOMContentLoaded', async function(){
 <datalist id="productNameList"></datalist>
 <div id="loadingBar" style="display:none;position:fixed;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--green));z-index:9999;animation:loadingAnim 1.2s ease-in-out infinite;"></div>
 <style>@keyframes loadingAnim{0%{opacity:1;transform:scaleX(0);transform-origin:left}50%{opacity:1;transform:scaleX(1);transform-origin:left}51%{transform-origin:right}100%{opacity:0;transform:scaleX(0);transform-origin:right}}</style>
+<script>
+// The document editor is shared by the standalone and dashboard builds.
+function actualQuoteRate(price,sell){
+  if(!Number.isSafeInteger(price)||price<=0||!Number.isSafeInteger(sell)||sell<=0)return 0;
+  return Number((BigInt(sell)*20000n+BigInt(price))/(2n*BigInt(price)))/100;
+}
+const qEl=id=>document.getElementById(id);
+const qCustomer=()=>qEl('quote-customer').value.trim().normalize('NFKC');
+const rateKey=()=> 'r:'+qCustomer();
+const qPrefs='quote-customer-rates-v1';
+const qRevs='quote-revisions-v1';
+const qQueue='quote-outbox-v1';
+const getMap=key=>JSON.parse(localStorage.getItem(key)||'{}');
+function putMap(key,data){localStorage.setItem(key,JSON.stringify(data));}
+function currentRate(){return getMap(qPrefs)[rateKey()]||0;}
+function showCustomerRate(){
+  const points=currentRate();
+  qEl('account-rate').value=points?points/100:'';
+  qEl('account-hint').textContent=points?'登録済み。定価があり売値が未入力の行に自動適用':'得意先と掛率を入力して登録できます';
+}
+function applyAccount(line){
+  const points=currentRate();
+  if(!points||line.manualPrice||line.tanka||line.ratePoints||!Number.isSafeInteger(line.teika)||line.teika<=0)return;
+  line.autoCustomer=qCustomer();line.ratePoints=points;line.rate=points/100;
+  line.tanka=rateYen(line.teika,points);
+}
+function changeAccount(){
+  showCustomerRate();
+  for(const line of quoteLines){
+    if(line.autoCustomer){
+      delete line.autoCustomer;delete line.ratePoints;line.tanka=0;line.rate=0;
+    }
+    applyAccount(line);
+  }
+  renderQuoteLines();
+}
+function storeAccount(remove){
+  const name=qCustomer(),points=ratePoints(qEl('account-rate').value);
+  if(!name||name.length>200)return alert('得意先名を確認してください。');
+  if(!remove&&!points)return alert('掛率を小数第2位まで入力してください。');
+  if(!confirm(name+' の掛率を'+(remove?'解除':points/100+'%で登録')+'しますか？'))return;
+  const rates=getMap(qPrefs),key=rateKey();
+  if(remove)delete rates[key];else rates[key]=points;
+  putMap(qPrefs,rates);
+  if(privateQuote)queueRecord(key,remove?null:points);
+  changeAccount();
+}
+function grossMargin(sell,cost){
+  if(!Number.isSafeInteger(cost)||cost<=0)return '仕入未入力';
+  if(!Number.isSafeInteger(sell)||sell<=0)return '売値未入力';
+  const diff=sell-cost,den=BigInt(sell);
+  const tenth=(BigInt(Math.abs(diff))*1000n+den/2n)/den;
+  return (diff<0?'⚠ 赤字　':'')+'粗利 '+(diff<0?'−':'')+'¥'+Math.abs(diff).toLocaleString()+' / '+(diff<0?'−':'')+(tenth/10n)+'.'+(tenth%10n)+'%';
+}
+function updateMargins(){
+  let loss=0;
+  quoteLines.forEach((line,i)=>{
+    const el=qEl('margin-'+i);
+    if(!el)return;
+    const red=line.cost>0&&line.tanka>0&&line.cost>line.tanka;
+    if(red)loss++;
+    el.textContent=grossMargin(line.tanka,line.cost);
+    el.style.color=red?'#a31c15':'var(--ink2)';
+    el.parentElement.style.background=red?'#ffe1dc':'';
+  });
+  qEl('loss-alert').textContent=loss?'⚠ 仕入割れ '+loss+'行。売値を確認してください。':'';
+}
+function duplicateQuote(idx){
+  const list=_loadSavedQuotes(),doc=list[_quoteIndex(list,idx)];
+  if(!doc||!doc.lines?.length)return;
+  if(quoteLines.length&&_autoSaveQuoteDraft()===false)return;
+  quoteLines=[];_quoteView=null;
+  const pos=_loadSavedQuotes().findIndex(x=>_quoteKey(x)===_quoteKey(doc));
+  if(pos<0)return;
+  editSavedQuote(pos);
+  _editingQuoteId=_genDocId();revisionAtEdit=0;
+  qEl('quote-title').value=(doc.title||'見積')+'（複製）';
+  qEl('quote-date').value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
+  qEl('quote-title').focus();
+}
+const homePortal='https://kmatsuo828.github.io/-/zaiko-kanri.html';
+async function returnPortal(){
+  if(qEl('modalQuote').classList.contains('open')&&_autoSaveQuoteDraft()===false)return;
+  if(!await syncHistory()&&Object.keys(getMap(qQueue)).length&&!confirm('この端末に保存済みです。同期は次回接続時に再試行します。戻りますか？'))return;
+  location.assign(homePortal);
+}
+function syncText(msg){
+  document.querySelectorAll('.quote-sync-state').forEach(el=>el.textContent=msg);
+}
+let syncing=null,revisionAtEdit=null;
+function queueRecord(key,value,base){
+  const queue=getMap(qQueue);
+  queue[key]={key,value,base:queue[key]?.base??base??getMap(qRevs)[key]??0};
+  putMap(qQueue,queue);syncHistory();
+}
+function syncHistory(){
+  if(!privateQuote)return Promise.resolve(true);
+  if(syncing)return syncing;
+  syncing=flushHistory().catch(()=>{syncText('同期未完了。接続・認証を確認して再試行');return false;})
+    .finally(()=>{syncing=null;});
+  return syncing;
+}
+async function requestHistory(entry){
+  const response=await fetch('/api/portal-quotes',{cache:'no-store',signal:AbortSignal.timeout(15000),
+    ...(entry?{method:'POST',headers:{'Content-Type':'application/json','X-Quote-Client':'1'},body:JSON.stringify(entry)}:{})});
+  if(!response.ok&&response.status!==409)throw Error('history');
+  return {status:response.status,body:await response.json()};
+}
+async function flushHistory(){
+  syncText('同期中…');
+  let conflict=false;
+  for(;;){
+    const entry=Object.values(getMap(qQueue))[0];
+    if(!entry)break;
+    const {status,body}=await requestHistory(entry);
+    const queue=getMap(qQueue),key=entry.key, revs=getMap(qRevs);
+    const latest=queue[key];
+    if(!latest)continue;
+    if(status===409){
+      conflict=true;
+      if(key.startsWith('q:')&&latest.value){
+        const doc={...latest.value,id:_genDocId(),title:(latest.value.title||'見積')+'（別端末と競合）'};
+        queue['q:'+doc.id]={key:'q:'+doc.id,value:doc,base:0};
+        if(_editingQuoteId===latest.value.id){_editingQuoteId=doc.id;revisionAtEdit=0;}
+        if(_lastQuoteData?.id===latest.value.id)_lastQuoteData=doc;
+      }
+      delete queue[key];
+    }else{
+      if(JSON.stringify(latest)===JSON.stringify(entry))delete queue[key];else latest.base=body.rev;
+      if(key==='q:'+_editingQuoteId)revisionAtEdit=body.rev;
+    }
+    revs[key]=body.rev;putMap(qRevs,revs);putMap(qQueue,queue);
+  }
+  const {body}=await requestHistory();
+  const revs=getMap(qRevs),rates=getMap(qPrefs),queue=getMap(qQueue);
+  const docs=new Map(_loadSavedQuotes().map(q=>[_quoteKey(q),q]));
+  // Existing local-only drafts are uploaded once, without overwriting server versions.
+  for(const [id,doc] of docs){
+    const key='q:'+id.slice(3);
+    if(!body[key]&&!queue[key]&&!revs[key]&&doc.lines?.length&&Date.parse(doc.createdAt)>=Date.now()-QUOTE_KEEP_DAYS*86400000){
+      queue[key]={key,base:0,value:{...doc,id:id.slice(3)}};
+    }
+  }
+  putMap(qQueue,queue);
+  for(const [key,record] of Object.entries(body)){
+    if(queue[key])continue;
+    revs[key]=record.rev;
+    const value=record.value;
+    if(key.startsWith('r:')){
+      if(value)rates[key]=value;else delete rates[key];
+    }else if(key.startsWith('q:')){
+      const id='id:'+key.slice(2);
+      if(!value)docs.delete(id);else docs.set(id,value);
+    }
+  }
+  const arr=[...docs.values()].filter(q=>Date.parse(q.createdAt)>=Date.now()-QUOTE_KEEP_DAYS*86400000)
+    .sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
+  putMap(QUOTE_STORAGE_KEY,arr);putMap(qRevs,revs);putMap(qPrefs,rates);
+  customersCache=[...new Set([...arr.map(x=>x.customer),...Object.keys(rates).map(k=>k.slice(2))].filter(Boolean))];
+  if(document.activeElement!==qEl('account-rate'))showCustomerRate();
+  if(qEl('saved-quotes-list').style.display==='block')renderSavedQuotes();
+  if(conflict)alert('同じデータが別端末で変更されました。見積の変更は別名で保存し、削除と掛率はサーバー側を優先しました。');
+  if(Object.keys(getMap(qQueue)).length)return flushHistory();
+  syncText('認証済み・履歴同期済み');return true;
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  qEl('quote-customer').addEventListener('change',changeAccount);
+  if(privateQuote){
+    syncHistory();window.addEventListener('online',syncHistory);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncHistory();});
+  }
+});
+
+
+</script>
 </body>
 </html>
