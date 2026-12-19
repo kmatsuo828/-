@@ -2,8 +2,11 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
 <meta name="color-scheme" content="light">
+<meta name="theme-color" content="#1b4167">
+<link rel="manifest" href="portal.webmanifest">
+<link rel="icon" href="portal-192.png">
 <title>マツオ情報ポータル</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap');
@@ -291,7 +294,7 @@ body.font-xl #priceMakerFilter{width:124px;}
   body>*:not(#pdf-preview){display:none!important;}
   #pdf-preview{position:static!important;overflow:visible!important;height:auto!important;width:auto!important;padding:0!important;background:#fff!important;inset:unset!important;}
   .pdf-toolbar,.pdf-close,.pdf-print-btn,.pdf-share-btn,.pdf-save-btn{display:none!important;}
-  .pdf-doc{width:700px!important;max-width:700px!important;margin:0 auto!important;}
+  .pdf-doc{transform:none!important;margin-bottom:0!important;width:700px!important;max-width:700px!important;margin:0 auto!important;}
 }
 .pdf-doc{max-width:740px;margin:0 auto;padding-right:14px;font-family:'MS Gothic','MS PGothic','Noto Sans JP',sans-serif;}
 .pdf-doc h1{font-size:20px;font-weight:700;text-align:center;margin-bottom:4px;}
@@ -381,6 +384,7 @@ body.font-xl #priceMakerFilter{width:124px;}
 .ql-move{border:1px solid var(--border);background:var(--surface2);color:var(--ink2);border-radius:5px;width:24px;height:26px;font-size:10px;line-height:1;padding:0;cursor:pointer;flex:none;}
 .ql-move:disabled{opacity:.22;cursor:default;}
 .ql-hinmei{width:100%;margin-bottom:5px;}
+.ql-nums>div{min-width:0;overflow-wrap:anywhere;}
 .ql-nums{display:flex;gap:5px;align-items:flex-end;}
 .ql-lbl{font-size:9px;color:var(--ink3);}
 .ql-num{padding:5px 3px;font-size:12px;width:100%;}
@@ -452,6 +456,7 @@ body.font-xl #priceMakerFilter{width:124px;}
   </div>
 </div>
 
+<button hidden id="installPortal" style="margin:8px auto;padding:10px;border:0;border-radius:8px;background:#1b4167;color:white">ホーム画面にインストール</button>
 <!-- ══ HOME ══ -->
 <div id="screen-home" class="screen active pb-safe">
   <div class="summary-grid">
@@ -1575,6 +1580,10 @@ body.font-xl #priceMakerFilter{width:124px;}
   <div class="modal modal-wide">
     <div class="modal-handle"></div>
     <div class="modal-title">📋 見積書作成</div>
+    <div id="dashboardPrices" style="margin:8px 0">
+      <button type="button" class="btn btn-blue btn-full" onclick="openDashboardPrices()">業務ダッシュボードの価格で新規見積</button>
+      <div style="font-size:12px;margin-top:5px">下の在庫・商品マスタは別価格です。連携版の保存履歴は端末別です。</div>
+    </div>
     <div class="form-group" style="margin-bottom:8px;">
       <label class="form-label">件名</label>
       <input type="text" class="form-input" id="quote-title" placeholder="例: (仮称)○○店 新築工事">
@@ -1623,6 +1632,16 @@ body.font-xl #priceMakerFilter{width:124px;}
       <div id="quoteAiStatus" class="ai-status" style="display:none;"></div>
     </div>
 
+    <div style="background:var(--surface);border:1px solid var(--border);padding:10px;border-radius:10px;margin:8px 0">
+      <label for="quote-bulk-rate" style="font-size:13px;font-weight:bold">一括掛率（%）</label>
+      <input id="quote-bulk-rate" type="text" inputmode="decimal" class="form-input" style="width:85px" placeholder="掛率">
+      <div style="display:flex;gap:6px;margin:6px 0">
+        <button type="button" id="q-fill" class="btn btn-primary" onclick="applyQuoteRate(false)">売値未入力のみ</button>
+        <button type="button" class="btn btn-secondary" onclick="applyQuoteRate(true)">全行に適用</button>
+      </div>
+      <div style="font-size:12px">定価のある行が対象。円未満は四捨五入。売値を直接直すと自動計算を解除します。</div>
+      <div id="quote-rate-info" role="status" style="font-size:13px;color:var(--green)"></div>
+    </div>
     <div id="quote-lines"></div>
     <div id="quote-total" style="margin-bottom:10px;"></div>
     <div id="quote-sync-notice"></div>
@@ -1835,11 +1854,12 @@ body.font-xl #priceMakerFilter{width:124px;}
 
 <div id="pdf-preview">
   <div class="pdf-toolbar">
-    <button class="pdf-save-btn" onclick="saveCurrentDoc()">💾 保存</button>
+    <button class="pdf-save-btn" onclick="saveCurrentDoc()">💾 履歴保存</button>
     <button class="pdf-share-btn" onclick="doSharePdf()">📤 共有</button>
-    <button class="pdf-download-btn" onclick="doDownloadPdf()">⬇ PDFダウンロード</button>
-    <button class="pdf-print-btn" onclick="doPrintPdf()">🖨 印刷/PDF保存</button>
+    <button class="pdf-download-btn" onclick="doDownloadPdf()">⬇ PDF保存</button>
+    <button class="pdf-print-btn" onclick="doPrintPdf()">🖨 印刷</button>
     <button class="pdf-close" onclick="closePdfPreview()">✕ 閉じる</button>
+    <div id="pdf-ready" role="status" style="flex-basis:100%;text-align:center;font-size:14px" hidden></div>
   </div>
   <div class="pdf-doc" id="pdf-content"></div>
 </div>
@@ -2090,12 +2110,12 @@ function getMakerDomain(maker){
   if(!maker) return null;
   return MAKER_DOMAINS[maker] || MAKER_DOMAINS[maker.replace(/\s/g,'')] || null;
 }
-function makerLogoHtml(maker, size){
+function makerLogoHtml(maker, size, offline){
   size=size||16;
   if(MAKER_LOGO_OVERRIDES[maker]){
     return '<img src="'+MAKER_LOGO_OVERRIDES[maker]+'" alt="" style="width:auto;height:'+size+'px;object-fit:contain;vertical-align:middle;border-radius:2px;flex-shrink:0;">';
   }
-  var domain=getMakerDomain(maker);
+  var domain=offline?'':getMakerDomain(maker);
   var color=MAKER_COLORS[maker]||'#666';
   var initial=(maker||'?').charAt(0);
   if(domain){
@@ -3872,7 +3892,7 @@ function renderSrPreview(){
   }).map(function(p){
     var base=p[srBase]||0;
     var rate=_getSrRate(p);
-    var newSell=Math.round(base*rate/100);
+    var newSell=Number.isSafeInteger(base)&&ratePoints(rate)?rateYen(base,ratePoints(rate)):Math.round(base*rate/100);
     var seriesLabel=(srRateMode==='series'&&(p.series||'').trim())?' 📡 '+p.series:'';
     return {pid:p.id,name:p.name+seriesLabel,maker:p.maker||'',cat:p.category||'',base:base,rate:rate,newSell:newSell,oldSell:p.sell||0};
   });
@@ -4255,7 +4275,7 @@ function openModal(id){document.getElementById(id).classList.add('open');}
 
 function closeModal(id){
   // 見積書・請求書モーダルを閉じるときは自動保存
-  if(id==='modalQuote' && typeof _autoSaveQuoteDraft==='function') _autoSaveQuoteDraft();
+  if(id==='modalQuote' && _autoSaveQuoteDraft()===false) return false;
   if(id==='modalInvoice' && typeof _autoSaveInvoiceDraft==='function') _autoSaveInvoiceDraft();
   document.getElementById(id).classList.remove('open');
 }
@@ -4426,7 +4446,7 @@ function autoCalcSell(){
   if(teika>0&&cost>0){
     var costRate=Math.round(cost/teika*100);
     var sellRate=costRate+3;
-    var newSell=Math.round(teika*sellRate/100);
+    var newSell=Number.isSafeInteger(teika)&&ratePoints(sellRate)?rateYen(teika,ratePoints(sellRate)):Math.round(teika*sellRate/100);
     document.getElementById('inp-sell').value=newSell;
     if(note){ note.style.display='block'; note.textContent='🤖 自動計算: 仕入掛率'+costRate+'% + 3% = 売値掛率'+sellRate+'% → 売値 ¥'+newSell.toLocaleString(); }
   }else{
@@ -5340,9 +5360,79 @@ const INVOICE_BANK_INFO={bank:'池田泉州銀行　和泉支店',type:'当座',
 const QUOTE_MAKER_COLORS=['#e8f0f8','#e8f4ec','#fdf0ec','#f4ede8','#f0ecf8','#fff8e8','#eef4fb'];
 let quoteLines=[]; // {pid,maker,name,hinmei,qty,teika,rate,tanka}
 
+const privateQuote=location.pathname==='/static/portal/zaiko-kanri.html';
+function openDashboardPrices(){
+  var url=localStorage.getItem('quote-dashboard');
+  if(!url) return alert('初回は業務ダッシュボードの「価格」→「ポータル連携を設定」を開いてください。');
+  if(quoteLines.length&&!confirm('入力中の見積はこの画面に残ります。別画面で新規見積を開きますか？'))return;
+  window.open(url+'/static/portal/zaiko-kanri.html','_blank','noopener');
+}
+function setupPortalApp(){
+  if(privateQuote)return;
+  var link=location.hash.match(/^#dashboard=(https:\/\/[a-z0-9.-]+\.ts\.net:\d+)$/i);
+  if(link){
+    history.replaceState(null,'',location.pathname+location.search);
+    if(confirm('業務ダッシュボードの接続先を登録しますか？\n'+link[1])){
+      localStorage.setItem('quote-dashboard',link[1]);
+      openDashboardPricesHere(link[1]);
+      return;
+    }
+  }
+  if('serviceWorker' in navigator&&location.protocol==='https:')
+    navigator.serviceWorker.register('./portal-sw.js').catch(console.error);
+}
+function openDashboardPricesHere(origin){
+  location.assign(origin+'/static/portal/zaiko-kanri.html');
+}
+window.addEventListener('beforeinstallprompt',function(event){
+  if(privateQuote)return;
+  event.preventDefault();
+  var btn=document.getElementById('installPortal');
+  btn.hidden=false;
+  btn.onclick=async function(){btn.hidden=true;await event.prompt();};
+});
+var priceRequest=0;
+async function findDashboardPrices(){
+  var query=document.getElementById('dp-query').value.trim(), seq=++priceRequest;
+  var box=document.getElementById('dp-results');
+  if(query.length<2){box.textContent='2文字以上入力してください。';return;}
+  box.textContent='価格を確認中…';
+  try{
+    var res=await fetch('/api/kakaku/search?q='+encodeURIComponent(query),{cache:'no-store'});
+    if(!res.ok)throw Error('dashboard');
+    var data=await res.json();
+    if(seq!==priceRequest)return;
+    var rows=data['価格マスタ'];
+    box.textContent=rows.length?'':'該当する価格マスタがありません。';
+    var today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
+    rows.forEach(function(r){
+      var value=r['定価'];
+      var usable=r['価格種別']==='定価'&&Number.isSafeInteger(value)&&value>0&&
+        (!r['有効開始日']||r['有効開始日']<=today)&&!r['入数']&&!r['単位別価格'];
+      var b=document.createElement('button');
+      b.type='button'; b.className='btn btn-secondary btn-full';
+      b.style.cssText='margin:5px 0;text-align:left;white-space:normal;display:block;overflow-wrap:anywhere';
+      b.textContent=[r['メーカー'],r['品番'],r['品名']].filter(Boolean).join(' ')+' ｜ '+(usable?'定価 '+fmt(value):'定価要確認')+' ＋';
+      b.onclick=function(){
+        quoteLines.push({pid:null,maker:r['メーカー']||'その他',name:r['品番']||'',hinmei:r['品名']||'',qty:1,teika:usable?value:0,tanka:0,rate:0,bikou:''});
+        renderQuoteLines();box.textContent='追加しました。売値または掛率を入力してください。';
+      };
+      box.append(b);
+    });
+  }catch(e){if(seq===priceRequest)box.textContent='検索できません。ダッシュボードの接続とログインを確認してください。';}
+}
 function openQuote(){
+  document.getElementById('saved-quotes-list').style.display='none';
+  resetQuoteRate();
   quoteLines=[];
   _editingQuoteId=null;
+  _quoteView=null;
+  document.getElementById('quote-staff').value=document.getElementById('quote-staff').defaultValue;
+  if(privateQuote){
+    document.getElementById('dp-query').value='';
+    document.getElementById('dp-results').textContent='';
+    priceRequest++;
+  }
   _clearQuoteSyncNotice();
   document.getElementById('quote-title').value='';
   document.getElementById('quote-customer').value='';
@@ -5568,16 +5658,59 @@ function insertQuoteStock(i){
   if(el){ el.value=cur; }
   quoteLines[i].bikou=cur;
 }
-function _quoteRecalc(i){
+function resetQuoteRate(){
+  document.getElementById('quote-bulk-rate').value='';
+  document.getElementById('quote-rate-info').textContent='';
+}
+function ratePoints(value){
+  var m=String(value).normalize('NFKC').trim().match(/^(\d{1,3})(?:\.(\d{0,2}))?%?$/);
+  return m ? Number(m[1])*100+Number((m[2]||'').padEnd(2,'0')) : 0;
+}
+function rateYen(price,points){
+  return Number((BigInt(price)*BigInt(points)+5000n)/10000n);
+}
+function applyQuoteRate(all){
+  var points=ratePoints(document.getElementById('quote-bulk-rate').value);
+  if(!points) return alert('掛率は0より大きい数値で、小数第2位まで入力してください。');
+  var targets=quoteLines.filter(function(L){
+    return Number.isSafeInteger(L.teika)&&L.teika>0&&(all||!L.tanka);
+  });
+  if(!targets.length) return alert('対象行がありません。定価と売値を確認してください。');
+  if(all&&!confirm('定価のある'+targets.length+'行の売値を掛率'+points/100+'%で上書きしますか？')) return;
+  targets.forEach(function(L){
+    L.ratePoints=points; L.rate=points/100; L.tanka=rateYen(L.teika,points);
+  });
+  renderQuoteLines();
+  document.getElementById('quote-rate-info').textContent=targets.length+'行に適用・対象外 '+(quoteLines.length-targets.length)+'行';
+}
+function _quoteRecalc(i,source){
+  var line=quoteLines[i], input=document.getElementById('q-rate-'+i);
+  if(source==='sell'){
+    delete line.ratePoints; input.value=''; input.setCustomValidity('');
+  }
+  if(source==='rate'){
+    var points=ratePoints(input.value);
+    input.setCustomValidity(input.value&&!points?'掛率は正の数で小数第2位まで':'');
+    if(points) line.ratePoints=points;
+    else delete line.ratePoints;
+  }
   var teika=parseFloat((document.getElementById('q-teika-'+i)||{value:0}).value)||0;
   var tanka=parseFloat((document.getElementById('q-tanka-'+i)||{value:0}).value)||0;
+  if(line.ratePoints&&(!Number.isSafeInteger(teika)||teika<=0)&&source==='rate'){
+    input.setCustomValidity('先に定価を入力してください');
+    delete line.ratePoints;
+  }
+  if(line.ratePoints){
+    tanka=Number.isSafeInteger(teika)&&teika>0?rateYen(teika,line.ratePoints):0;
+    document.getElementById('q-tanka-'+i).value=tanka;
+  }
   quoteLines[i].teika=teika; quoteLines[i].tanka=tanka;
   quoteLines[i].qty=_quoteQty((document.getElementById('q-qty-'+i)||{value:1}).value);
   quoteLines[i].name=(document.getElementById('q-name-'+i)||{value:''}).value;
   quoteLines[i].hinmei=(document.getElementById('q-hinmei-'+i)||{value:''}).value;
   quoteLines[i].maker=(document.getElementById('q-maker-'+i)||{value:''}).value||'その他';
   quoteLines[i].bikou=(document.getElementById('q-bikou-'+i)||{value:''}).value;
-  quoteLines[i].rate=(teika>0&&tanka>0)?Math.round(tanka/teika*100):0;
+  quoteLines[i].rate=line.ratePoints?line.ratePoints/100:(teika>0&&tanka>0)?Math.round(tanka/teika*100):0;
   // 金額だけ即時更新
   var amt=quoteLines[i].qty*tanka;
   var amtEl=document.getElementById('q-amt-'+i); if(amtEl) amtEl.textContent=fmt(amt);
@@ -5585,6 +5718,7 @@ function _quoteRecalc(i){
 }
 // 手入力で品番を確定（フォーカスを外した時）したら、未登録なら商品データへ自動登録
 async function _quoteLineBlur(i){
+  if(privateQuote)return;
   var L=quoteLines[i]; if(!L||!L.name||L.pid) return; // 既に登録済み商品を選択済みならスキップ
   var p=await ensureProductExists(L.name, L.maker, '', L.tanka);
   if(p) L.pid=p.id;
@@ -5604,10 +5738,11 @@ function renderQuoteLines(){
       +'<button onclick="removeQuoteLine('+i+')" class="ql-del">×</button>'
       +'</div>'
       +'<input type="text" id="q-hinmei-'+i+'" value="'+esc(L.hinmei)+'" placeholder="品名・仕様" class="form-input ql-input-sm ql-hinmei" oninput="_quoteRecalc('+i+')">'
+      +'<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin:5px 0"><label for="q-rate-'+i+'">掛率（%）</label><input id="q-rate-'+i+'" class="form-input ql-num" style="width:80px" inputmode="decimal" placeholder="手入力" value="'+(L.ratePoints?L.ratePoints/100:'')+'" oninput="_quoteRecalc('+i+',&quot;rate&quot;)" onchange="this.reportValidity()"><span>定価 × 掛率 → 売値</span></div>'
       +'<div class="ql-nums">'
       +'<div style="flex:0 0 50px;"><div class="ql-lbl">数量</div><input type="number" id="q-qty-'+i+'" value="'+esc(L.qty)+'" min="1" step="any" class="form-input ql-num" style="text-align:center;" oninput="_quoteRecalc('+i+')"></div>'
       +'<div style="flex:1;"><div class="ql-lbl">定価</div><input type="number" id="q-teika-'+i+'" value="'+esc(L.teika)+'" min="0" class="form-input ql-num" style="text-align:right;" oninput="_quoteRecalc('+i+')"></div>'
-      +'<div style="flex:1;"><div class="ql-lbl" style="color:var(--green);">単価(売値)</div><input type="number" id="q-tanka-'+i+'" value="'+esc(L.tanka)+'" min="0" class="form-input ql-num" style="text-align:right;" oninput="_quoteRecalc('+i+')"></div>'
+      +'<div style="flex:1;"><div class="ql-lbl" style="color:var(--green);">単価(売値)</div><input type="number" id="q-tanka-'+i+'" value="'+esc(L.tanka)+'" min="0" class="form-input ql-num" style="text-align:right;" oninput="_quoteRecalc('+i+',&quot;sell&quot;)"></div>'
       +'<div style="flex:1;text-align:right;"><div class="ql-lbl">金額</div><div id="q-amt-'+i+'" class="ql-amt">'+fmt(amt)+'</div></div>'
       +'</div>'
       +'<div class="ql-bikou">'
@@ -5676,7 +5811,7 @@ function buildQuoteHtml(q){
   var no=0, rowsHtml='';
   groups.forEach(function(g,gi){
     var color=QUOTE_MAKER_COLORS[gi%QUOTE_MAKER_COLORS.length];
-    rowsHtml+='<tr><td colspan="'+colCount+'" style="background:'+color+';font-weight:700;text-align:left;padding:6px 8px;border-bottom:1px solid #ccc;"><span style="display:inline-flex;align-items:center;gap:6px;">'+makerLogoHtml(g.maker,16)+'【'+esc(g.maker)+'】</span></td></tr>';
+    rowsHtml+='<tr><td colspan="'+colCount+'" style="background:'+color+';font-weight:700;text-align:left;padding:6px 8px;border-bottom:1px solid #ccc;"><span style="display:inline-flex;align-items:center;gap:6px;">'+makerLogoHtml(g.maker,16,true)+'【'+esc(g.maker)+'】</span></td></tr>';
     g.lines.forEach(function(L){
       no++;
       var amt=L.qty*L.tanka;
@@ -5760,6 +5895,8 @@ function _prepareQuotePdfPagination(root){
   var rows=Array.from(body.children), pageHeight=1031;
   rows.concat([ending]).forEach(function(row){row.style.breakBefore='';row.style.pageBreakBefore='';});
   notes.classList.remove('quote-notes-next'); marker.hidden=true;
+  root.style.transform='';
+  root.style.marginBottom='';
   var top=root.getBoundingClientRect().top;
   var start=table.getBoundingClientRect().top-top+table.tHead.getBoundingClientRect().height;
   var plan=null, selected=5, best=null;
@@ -5790,12 +5927,25 @@ function _prepareQuotePdfPagination(root){
   plan.breaks.forEach(function(i){rows[i].style.breakBefore='page';rows[i].style.pageBreakBefore='always';});
   if(plan.endingBreak){ending.style.breakBefore='page';ending.style.pageBreakBefore='always';}
 }
+function fitQuotePreview(){
+  var el=document.getElementById('pdf-content');
+  if(_pdfDocType!=='quote'||!el.offsetWidth)return;
+  var scale=Math.min(1,(document.getElementById('pdf-preview').clientWidth-40)/el.offsetWidth);
+  el.style.transformOrigin='top left';
+  el.style.transform='scale('+scale+')';
+  el.style.marginBottom=-(1-scale)*el.offsetHeight+'px';
+}
+window.addEventListener('resize',fitQuotePreview);
 function generateQuotePdf(){
+  var invalid=document.querySelector('#quote-lines [id^="q-rate-"]:invalid');
+  if(invalid){invalid.reportValidity();return;}
+  if(quoteLines.some(function(L){return L.ratePoints&&!(Number.isSafeInteger(L.teika)&&L.teika>0);})) return alert('掛率を指定した明細に定価を入力してください。');
   if(!quoteLines.length){ alert('明細を1件以上追加してください'); return; }
+  if(privateQuote&&quoteLines.some(L=>!L.tanka)&&!confirm('売値が未入力の行を含みます。PDFを作成しますか？'))return;
   var q=_collectQuoteFormData();
-  if(q.customer) addCustomerIfNew(q.customer);
+  if(!privateQuote&&q.customer) addCustomerIfNew(q.customer);
   document.getElementById('pdf-content').innerHTML=buildQuoteHtml(q);
-  closeModal('modalQuote');
+  if(closeModal('modalQuote')===false) return;
   // document.title をPDFファイル名に設定（Safariでは印刷時のファイル名になる）
   document.title=q.filename;
   _pdfDocType='quote';
@@ -5803,6 +5953,7 @@ function generateQuotePdf(){
   // 保存用にデータを保持（HTMLは保存せず表示時に再生成する）
   _lastQuoteData=q;
   _prepareQuotePdfPagination(document.getElementById('pdf-content'));
+  fitQuotePreview();
 }
 
 // 保存文書（見積書・請求書・出荷証明書）の固有ID生成。
@@ -5822,7 +5973,8 @@ function _loadSavedQuotes(){
   catch(e){ return []; }
 }
 function _saveSavedQuotes(arr){
-  try{ localStorage.setItem(QUOTE_STORAGE_KEY,JSON.stringify(arr)); }catch(e){}
+  try{ localStorage.setItem(QUOTE_STORAGE_KEY,JSON.stringify(arr)); }
+  catch(e){ alert('端末に見積を保存できません。空き容量と保存設定を確認してください。'); return false; }
   _docSyncPush('saved_quotes');
 }
 function _cleanupOldQuotes(){
@@ -5836,14 +5988,14 @@ function saveCurrentQuote(){
   if(!_lastQuoteData){alert('保存する見積書がありません。先に「見積書PDFを作成」してください。');return;}
   var list=_cleanupOldQuotes();
   var existIdx=_lastQuoteData.id?list.findIndex(function(q){return q.id===_lastQuoteData.id;}):-1;
-  if(existIdx<0) existIdx=list.findIndex(function(q){return !q.id&&q.filename===_lastQuoteData.filename;});
+
   if(existIdx>=0){
     if(!confirm('「'+_lastQuoteData.filename+'」を上書き保存しますか？')) return;
     list[existIdx]=_lastQuoteData;
   }else{
     list.unshift(_lastQuoteData);
   }
-  _saveSavedQuotes(list);
+  if(_saveSavedQuotes(list)===false) return;
   alert('✅ 見積書を保存しました\n「'+_lastQuoteData.filename+'」');
 }
 // ─── 見積書の自動保存（モーダルを閉じるとき自動で保存） ───────────
@@ -5858,7 +6010,7 @@ function _collectQuoteFormData(){
     el=document.getElementById('q-teika-'+i); if(el) quoteLines[i].teika=parseFloat(el.value)||0;
     el=document.getElementById('q-tanka-'+i); if(el) quoteLines[i].tanka=parseFloat(el.value)||0;
     el=document.getElementById('q-bikou-'+i); if(el) quoteLines[i].bikou=el.value;
-    quoteLines[i].rate=(quoteLines[i].teika>0&&quoteLines[i].tanka>0)?Math.round(quoteLines[i].tanka/quoteLines[i].teika*100):0;
+    quoteLines[i].rate=quoteLines[i].ratePoints?quoteLines[i].ratePoints/100:(quoteLines[i].teika>0&&quoteLines[i].tanka>0)?Math.round(quoteLines[i].tanka/quoteLines[i].teika*100):0;
   }
   var title=(document.getElementById('quote-title').value||'').trim();
   var cust=(document.getElementById('quote-customer').value||'').trim();
@@ -5875,21 +6027,23 @@ function _collectQuoteFormData(){
 }
 function _autoSaveQuoteDraft(){
   if(!quoteLines.length) return; // 明細がなければ保存しない
+  var bad=document.querySelector('#quote-lines [id^="q-rate-"]:invalid');
+  if(bad){bad.reportValidity();return false;}
   var qd=_collectQuoteFormData();
   var list=_cleanupOldQuotes();
   // 編集中の文書IDで上書き先を特定（IDの無い旧データのみ件名+日付のファイル名でフォールバック）
   var existIdx=list.findIndex(function(q){return q.id===qd.id;});
-  if(existIdx<0) existIdx=list.findIndex(function(q){return !q.id&&q.filename===qd.filename;});
+  if(existIdx>=0 && list[existIdx].customer && !qd.customer &&
+      !confirm('保存済みの宛先を空欄に変更しますか？')) return false;
   if(existIdx>=0){
     list[existIdx]=qd;
   }else{
     list.unshift(qd);
   }
-  _saveSavedQuotes(list);
+  return _saveSavedQuotes(list);
 }
 // closeQuoteModal: 閉じるとき自動保存してからモーダルを閉じる
 function closeQuoteModal(){
-  _autoSaveQuoteDraft();
   closeModal('modalQuote');
 }
 function toggleSavedQuotes(){
@@ -5900,9 +6054,18 @@ function toggleSavedQuotes(){
     renderSavedQuotes();
   }else{el.style.display='none';}
 }
+var _quoteView=null;
+function _quoteKey(d){return 'id:'+(d.id||'legacy:'+d.filename);}
+function _quoteIndex(list,i){
+  if(!_quoteView) return i;
+  var j=list.findIndex(function(d){return _quoteKey(d)===_quoteView[i];});
+  if(j<0){renderSavedQuotes();alert('一覧が更新されました。再選択してください。');}
+  return j;
+}
 function renderSavedQuotes(){
   var el=document.getElementById('saved-quotes-results');
   var full=_cleanupOldQuotes();
+  _quoteView=full.map(_quoteKey);
   if(!full.length){el.innerHTML='<div style="text-align:center;color:var(--ink3);font-size:13px;padding:12px;">保存済みの見積書はありません</div>';return;}
   var q=((document.getElementById('quote-search-q')||{value:''}).value||'').trim().toLowerCase();
   var list=full.map(function(doc,origIdx){return {doc:doc,origIdx:origIdx};});
@@ -5930,21 +6093,33 @@ function renderSavedQuotes(){
 }
 function openSavedQuote(idx){
   var list=_loadSavedQuotes();
+  idx=_quoteIndex(list,idx);
   var q=list[idx]; if(!q) return;
-  if(!q.id){ q.id=_genDocId(); list[idx]=q; _saveSavedQuotes(list); }
+  if(_editingQuoteId===q.id&&q.id){generateQuotePdf();return;}
+  if(closeModal('modalQuote')===false)return;
+  list=_loadSavedQuotes();idx=list.findIndex(d=>_quoteKey(d)===_quoteKey(q));
+  if(idx<0)return;
+  if(!q.id){ q.id='legacy:'+q.filename; list[idx]=q; _saveSavedQuotes(list); if(_quoteView) _quoteView[idx]=_quoteKey(q); }
   // 明細データからHTMLを再生成（旧形式の保存データはq.htmlをフォールバック使用）
   document.getElementById('pdf-content').innerHTML=(q.lines&&q.lines.length)?buildQuoteHtml(q):(q.html||'');
   document.title=q.filename||'御見積書';
   _lastQuoteData=q;
   _pdfDocType='quote';
-  closeModal('modalQuote');
   document.getElementById('pdf-preview').style.display='block';
   _prepareQuotePdfPagination(document.getElementById('pdf-content'));
+  fitQuotePreview();
 }
 function editSavedQuote(idx){
   var list=_loadSavedQuotes();
+  idx=_quoteIndex(list,idx);
   var q=list[idx]; if(!q) return;
-  if(!q.id){ q.id=_genDocId(); list[idx]=q; _saveSavedQuotes(list); }
+  if(!q.id){ q.id='legacy:'+q.filename; list[idx]=q; _saveSavedQuotes(list); if(_quoteView) _quoteView[idx]=_quoteKey(q); }
+  if(quoteLines.length&&_editingQuoteId!==q.id){
+    if(_autoSaveQuoteDraft()===false)return;
+    list=_loadSavedQuotes();idx=list.findIndex(d=>_quoteKey(d)===_quoteKey(q));
+    if(idx<0)return;
+  }
+  resetQuoteRate();
   // フォームにデータを復元
   quoteLines=q.lines?JSON.parse(JSON.stringify(q.lines)):[];
   document.getElementById('quote-title').value=q.title||'';
@@ -5962,14 +6137,18 @@ function editSavedQuote(idx){
   _editingQuoteId=q.id;
   // 保存済み一覧を閉じて明細を描画
   document.getElementById('saved-quotes-list').style.display='none';
+  document.getElementById('quoteCustDD').classList.remove('open');
+  document.querySelector('#modalQuote .modal').scrollTop=0;
   renderQuoteLines();
 }
 var _editingQuoteId=null;
 function deleteSavedQuote(idx){
   var list=_loadSavedQuotes();
+  idx=_quoteIndex(list,idx);
   var q=list[idx]; if(!q) return;
+  if(q.id&&q.id===_editingQuoteId) return alert('編集中です。いったん閉じてから削除してください。');
   if(!confirm('「'+(q.title||q.filename)+'」を削除しますか？')) return;
-  _tombAdd('saved_quotes', q.filename);
+  _tombAdd('saved_quotes', q.filename,q.id);
   list.splice(idx,1);
   _saveSavedQuotes(list);
   renderSavedQuotes();
@@ -5993,26 +6172,30 @@ function _tombStore(kind, tombs){
   var tm={};
   (tombs||[]).forEach(function(t){
     if(!t||!t.filename||!(new Date(t.deletedAt)>=cutoff)) return;
-    if(!tm[t.filename]||new Date(t.deletedAt)>new Date(tm[t.filename].deletedAt)) tm[t.filename]=t;
+    var key=kind==='saved_quotes'?_quoteKey(t):t.filename;
+    if(!tm[key]||new Date(t.deletedAt)>new Date(tm[key].deletedAt)) tm[key]=t;
   });
   var arr=Object.keys(tm).map(function(k){return tm[k];});
   try{ localStorage.setItem('zaiko_tomb_'+kind, JSON.stringify(arr)); }catch(e){}
   return arr;
 }
-function _tombAdd(kind, filename){
+function _tombAdd(kind, filename,id){
   if(!filename) return;
   var t=_tombLoad(kind);
-  t.push({filename:filename, deletedAt:new Date().toISOString()});
+  t.push({filename:filename,id:id, deletedAt:new Date().toISOString()});
   _tombStore(kind, t);
 }
 // 変更をSupabaseへ反映（0.8秒デバウンス・失敗しても静かにローカル運用継続）
 function _docSyncPush(kind){
   if(!HAS_SETTINGS) return;
   clearTimeout(_docSyncTimers[kind]);
-  _docSyncTimers[kind]=setTimeout(function(){
+  _docSyncTimers[kind]=setTimeout(async function(){
+    if(kind==='saved_quotes'&&!await _docSyncPull(kind)){
+      alert('見積はこの端末に保存しました。端末間の同期に失敗しました。');return;
+    }
     supaFetch('app_settings?on_conflict=key','POST',
       {key:kind, value:{docs:_docLoad(kind), deleted:_tombLoad(kind)}},
-      {'Prefer':'resolution=merge-duplicates,return=minimal'}).catch(function(){});
+      {'Prefer':'resolution=merge-duplicates,return=minimal'}).catch(function(){if(kind==='saved_quotes') alert('端末に保存しましたが、端末間の同期に失敗しました。');});
   },800);
 }
 // 起動時にSupabaseから取得してローカルとマージ（filenameキー・createdAtが新しい方を採用）
@@ -6025,15 +6208,21 @@ async function _docSyncPull(kind){
     var map={};
     (remote.docs||[]).concat(_docLoad(kind)).forEach(function(d){
       if(!d||!d.filename) return;
-      if(!map[d.filename]||new Date(d.createdAt||0)>new Date(map[d.filename].createdAt||0)) map[d.filename]=d;
+      var key=kind==='saved_quotes'?_quoteKey(d):d.filename;
+      if(!map[key]||new Date(d.createdAt||0)>new Date(map[key].createdAt||0)) map[key]=d;
     });
     var merged=Object.keys(map).map(function(k){return map[k];}).filter(function(d){
-      return !tombs.some(function(t){ return t.filename===d.filename && new Date(t.deletedAt)>new Date(d.createdAt||0); });
+      return !tombs.some(function(t){ return (kind==='saved_quotes'?_quoteKey(t)===_quoteKey(d):t.filename===d.filename) && new Date(t.deletedAt)>new Date(d.createdAt||0); });
     });
     merged.sort(function(a,b){ return new Date(b.createdAt||0)-new Date(a.createdAt||0); });
     if(kind==='saved_shipcerts') _saveSavedCerts(merged);
     else if(kind==='saved_invoices') _saveSavedInvoices(merged);
-    else _saveSavedQuotes(merged);
+    else {
+      var cutoff=Date.now()-QUOTE_KEEP_DAYS*86400000;
+      merged=merged.filter(function(d){return Date.parse(d.createdAt)>=cutoff;});
+      localStorage.setItem(QUOTE_STORAGE_KEY,JSON.stringify(merged));
+    }
+    return true;
   }catch(e){}
 }
 
@@ -6047,7 +6236,7 @@ function saveCurrentDoc(){
 }
 function _autoSaveCurrentDoc(){
   if(_pdfDocType==='invoice') _autoSaveInvoiceDraft();
-  else if(_pdfDocType==='quote') _autoSaveQuoteDraft();
+  // 見積はプレビューに入るときに保存。表示を閉じるときは編集フォームを再保存しない。
   else if(_pdfDocType==='shipcert') _autoSaveCertDraft();
 }
 
@@ -7863,14 +8052,23 @@ function toggleFontSize(){
 
 // ─── PDF印刷・保存（iOS対応） ────────────────────────────────
 function closePdfPreview(){
+  clearPdfFile();
+  var el=document.getElementById('pdf-content');
+  el.style.transform='';el.style.marginBottom='';el.classList.remove('quote-paginated');
+  if(_pdfDocType==='quote'&&_lastQuoteData&&_lastQuoteData.id){
+    var docs=_loadSavedQuotes(), pos=docs.findIndex(d=>d.id===_lastQuoteData.id);
+    if(pos>=0){
+      _quoteView=null;quoteLines=[];editSavedQuote(pos);openModal('modalQuote');
+    }
+  }
   _autoSaveCurrentDoc();
   document.getElementById('pdf-preview').style.display='none';
   document.title='マツオ情報ポータル';
 }
 function doPrintPdf(){
   _prepareQuotePdfPagination(document.getElementById('pdf-content'));
-  window.focus();
-  setTimeout(function(){ window.print(); }, 150);
+  window.print();
+  fitQuotePreview();
 }
 // ─── PDF直接ダウンロード（印刷ダイアログ不要・自動化対応） ────────
 // html2pdf.js をCDNから遅延ロードし、#pdf-content をそのままPDF化して
@@ -7882,8 +8080,9 @@ function _loadHtml2pdf(){
   _html2pdfLoading=new Promise(function(resolve,reject){
     var s=document.createElement('script');
     s.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.2/html2pdf.bundle.min.js';
-    s.onload=function(){ resolve(); };
-    s.onerror=function(){ _html2pdfLoading=null; reject(new Error('html2pdf load failed')); };
+    var timeout=setTimeout(function(){_html2pdfLoading=null;reject(new Error('PDF読込時間切れ'));},20000);
+    s.onload=function(){clearTimeout(timeout);resolve();};
+    s.onerror=function(){ clearTimeout(timeout); _html2pdfLoading=null; reject(new Error('html2pdf load failed')); };
     document.head.appendChild(s);
   });
   return _html2pdfLoading;
@@ -7898,6 +8097,7 @@ function _pdfCanvasScale(){
   if(_pdfDocType!=='quote') return 2;
   var el=document.getElementById('pdf-content');
   var h=(el&&el.scrollHeight)||1000;
+  if(mobilePdf()) return Math.min(2,Math.sqrt(8000000/(704*(h+1032))),30000/(h+1032));
   return Math.max(2, Math.min(4, Math.floor(32000/h*10)/10));
 }
 function _pdfWorkerOpts(fname){
@@ -7906,7 +8106,7 @@ function _pdfWorkerOpts(fname){
     filename:fname,
     image:{type:'jpeg',quality:(_pdfDocType==='quote'?0.98:0.95)},
     html2canvas:{scale:_pdfCanvasScale(),useCORS:true,scrollX:0,scrollY:0,
-      onclone:function(doc){ var d=doc.getElementById('pdf-content'); if(d){ d.style.margin='0'; d.style.maxWidth='none'; } }},
+      onclone:function(doc){ var d=doc.getElementById('pdf-content'); if(d){ d.style.transform='none'; d.style.margin='0'; d.style.maxWidth='none'; } }},
     jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
     pagebreak:{mode:['css','legacy'],avoid:['tr','.quote-ending','.quote-notes']}
   };
@@ -7914,23 +8114,50 @@ function _pdfWorkerOpts(fname){
 function _pdfFileName(){
   return (document.title||'document').replace(/[\\/:*?"<>|]/g,'_')+'.pdf';
 }
-async function doDownloadPdf(){
+function mobilePdf(){return matchMedia('(pointer:coarse)').matches||innerWidth<760;}
+var pdfUrl=null, pdfVersion=0, pdfFile=null;
+function clearPdfFile(){
+  pdfVersion++;
+  if(pdfUrl) URL.revokeObjectURL(pdfUrl);
+  pdfUrl=pdfFile=null;
+  var panel=document.getElementById('pdf-ready');
+  panel.hidden=true;panel.textContent='';
+  document.querySelector('.pdf-download-btn').disabled=false;
+}
+async function doDownloadPdf(wantShare=false){
+  clearPdfFile();
+  var version=pdfVersion, panel=document.getElementById('pdf-ready');
   var btn=document.querySelector('.pdf-download-btn');
-  var orig=btn?btn.textContent:'';
-  if(btn){ btn.disabled=true; btn.textContent='⏳ 生成中...'; }
+  btn.disabled=true;panel.hidden=false;panel.textContent='PDFを生成中…';
   try{
     await _loadHtml2pdf();
-    var el=document.getElementById('pdf-content');
+    if(version!==pdfVersion)return;
+    var el=document.getElementById('pdf-content'), name=_pdfFileName();
     _prepareQuotePdfPagination(el);
-    await html2pdf().set(_pdfWorkerOpts(_pdfFileName())).from(el).save();
-    if(btn) btn.textContent='✅ 保存完了';
-    setTimeout(function(){ if(btn){ btn.textContent=orig; btn.disabled=false; } },2000);
+    var blob=await html2pdf().set(_pdfWorkerOpts(name)).from(el).outputPdf('blob');
+    if(version!==pdfVersion)return;
+    if(!blob||blob.size<1000)throw Error('empty PDF');
+    pdfUrl=URL.createObjectURL(blob);
+    panel.textContent='';
+    var link=document.createElement('a');
+    link.href=pdfUrl;link.download=name;link.textContent='端末に保存';
+    var view=document.createElement('a');
+    view.href=pdfUrl;view.target='_blank';view.rel='noopener';view.textContent='PDFを開く';
+    panel.append(link,'　',view);
+    if(navigator.share&&navigator.canShare&&window.File){
+      pdfFile=new File([blob],name,{type:'application/pdf'});
+      if(navigator.canShare({files:[pdfFile]})){
+        var share=document.createElement('button');share.className='pdf-share-btn';
+        share.textContent='PDFを共有';share.onclick=doSharePdf;
+        panel.append('　',share);
+      }else pdfFile=null;
+    }
+    if(!mobilePdf()&&!wantShare)link.click();
+    else panel.append(document.createElement('br'),'保存できない場合は「PDFを開く」から共有・保存');
   }catch(e){
-    console.error('doDownloadPdf failed:',e);
-    if(btn){ btn.textContent=orig; btn.disabled=false; }
-    alert('PDF自動生成に失敗しました。\n従来の印刷ダイアログでPDF保存してください。\n('+e.message+')');
-    doPrintPdf();
-  }
+    if(version===pdfVersion) panel.textContent='PDF生成失敗。「印刷」からPDF保存を選んでください。';
+    console.error(e);
+  }finally{if(version===pdfVersion){btn.disabled=false;fitQuotePreview();}}
 }
 // ─── PDFのクラウド受け渡し（2026-07-14追加・自動化用） ─────────────
 // ダウンロード保存が使えないブラウザ（Claudeブラウザ等）から、生成した
@@ -7960,12 +8187,9 @@ async function uploadPdfToCloud(){
   }
 }
 async function doSharePdf(){
-  if(navigator.share){
-    try{ await navigator.share({title:document.title, url:window.location.href}); }
-    catch(e){}
-  }else{
-    alert('共有機能はこのブラウザでは利用できません。\nURLをコピーしてSafariで開いてください:\n'+window.location.href);
-  }
+  if(!pdfFile) return doDownloadPdf(true);
+  try{await navigator.share({files:[pdfFile],title:document.title});}
+  catch(e){if(e.name!=='AbortError')alert('「PDFを開く」から共有してください。');}
 }
 
 function forceReload(){
@@ -8061,6 +8285,12 @@ document.addEventListener('DOMContentLoaded', async function(){
   applyFontSize(localStorage.getItem(FONT_LS_KEY)||'normal');
   setupModalDismiss();
   setupEscClose();
+  if(privateQuote){
+    showLoading(false);
+    customersCache=_loadSavedQuotes().map(q=>q.customer).filter(Boolean);
+    openQuote();return;
+  }
+  setupPortalApp();
   showLoading(true);
   try{
     await detectCapabilities();
