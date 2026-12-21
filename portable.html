@@ -1,0 +1,25 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; img-src data: blob:; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; frame-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<title>持出見積</title>
+<style>body{margin:0;padding:24px;background:#f0f5f8;color:#17364d;font:16px/1.65 system-ui}main{max-width:450px;background:white;margin:6vh auto;border-radius:18px;padding:24px;box-shadow:0 10px 32px #17364d12}h1{margin:0;font-size:25px}label{display:block;text-align:center;padding:14px;border-radius:10px;background:#15588a;color:white;cursor:pointer}small{display:block;margin-top:16px;color:#546476}output{color:#a22}label:focus-within{outline:3px solid orange}</style>
+<main><h1>持出見積</h1><p>「マツオ情報ポータル」→「持出見積」から「見積業務.html」を選んでください。</p>
+<label>社内ファイルを選択<input style="position:absolute;width:1px;opacity:0" type="file" id="pick"></label>
+<output id="msg" role="status"></output><small>ファイルは端末内で開きます。見積履歴はこのブラウザだけに保存されます。共有端末では使用しないでください。</small></main>
+<script>
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+document.getElementById('pick').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ const msg=document.getElementById('msg');msg.textContent='発行元を確認しています…';
+ try{
+  if(f.size>16000000)throw Error();
+  const data=new Uint8Array(await f.arrayBuffer()),idx=data.indexOf(10);
+  const head=new TextDecoder().decode(data.slice(0,idx)).match(/^<!DOCTYPE html><!--signed:([A-Za-z0-9+/=]+)-->$/);
+  const key=await crypto.subtle.importKey('spki',bytes('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEar8jc+uGwYz6Q3HAPpe2LDwQU1xRjmJXtbU6ezDTPxCrbSOsL2sFrDgWxB8kTYn2Qvwv9/5d8C2drqDK+b9DhA=='),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+  const body=data.slice(idx+1);
+  if(!head||!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,bytes(head[1]),body))throw Error();
+  const html=new TextDecoder('utf-8',{fatal:true}).decode(body);
+  document.open();document.write(html);document.close();
+ }catch{msg.textContent='発行元を確認できません。元の見積業務.htmlを選択してください。'}
+};
+</script></html>
