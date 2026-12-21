@@ -10,9 +10,9 @@ button{cursor:pointer;margin-top:12px;font-weight:bold}button:first-of-type{back
 output{display:block;color:#934622;margin-top:12px;font-size:14px}p{font-size:14px;color:#546b79}
 </style></head><body><main><small>マツオ情報ポータル　／　社内用</small><h1>共有見積</h1>
 <p>登録された方だけが、価格と見積履歴を共有できます。</p>
-<form><label for="email">メールアドレス</label><input id="email" type="email" required autocomplete="username" placeholder="登録したアドレス">
+<form><output role="status"></output><label for="email">メールアドレス</label><input id="email" type="email" required autocomplete="username" placeholder="登録したアドレス">
 <label for="pw">パスワード</label><input type="password" id="pw" required autocomplete="current-password">
-<button>ログイン</button><button id="signup" type="button">初回登録</button><output role="status"></output>
+<button>ログイン</button><button id="signup" type="button">初回登録</button>
 <p>初回はパスワードを12文字以上で決めて登録し、届いたメールで本人確認を済ませてから、この画面でログインしてください。</p></form></main>
 <script>
 (()=>{
@@ -35,12 +35,35 @@ async function teamCall(op,arg={}){
 }
 const form=document.querySelector('form'),msg=document.querySelector('output'),email=document.querySelector('#email'),pw=document.querySelector('#pw');
 const ok=document.querySelector('#signup');
+async function confirmReturn(){
+ const h=new URLSearchParams(location.hash.slice(1)),q=new URLSearchParams(location.search);
+ if(!h.has('access_token')&&!h.has('error')&&!h.has('error_code')&&!q.has('error')&&!q.has('error_code'))return;
+ history.replaceState(null,'',location.pathname);
+ if(h.has('error')||h.has('error_code')||q.has('error')||q.has('error_code')){
+  msg.textContent='認証リンクが期限切れか、使用済みです。ログインできない場合は初回登録で届いた最新のメールを開いてください。';return;
+ }
+ if(h.get('type')!=='signup'||!h.get('access_token'))return;
+ msg.textContent='メール認証の結果を確認中…';
+ const buttons=form.querySelectorAll('button');
+ buttons.forEach(b=>b.disabled=true);
+ try{
+  const r=await fetch(host+'/auth/v1/user',{headers:{apikey,Authorization:'Bearer '+h.get('access_token')},credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+  if(!r.ok)throw Error();
+  const user=await r.json();
+  if(!user.email_confirmed_at||!user.email)throw Error();
+  if(!email.value)email.value=user.email;
+  msg.style.cssText='background:#e7f6ed;color:#13563a;padding:12px;border-radius:10px;font-weight:bold';
+  msg.textContent='メール認証が完了しました。登録したパスワードでログインしてください。';
+ }catch{msg.textContent='認証結果を確認できませんでした。登録したメールアドレスでログインをお試しください。'}
+ finally{buttons.forEach(b=>b.disabled=false)}
+}
+confirmReturn();
 ok.onclick=async()=>{
  if(!form.reportValidity())return;
  if(pw.value.length<12){msg.textContent='初回は12文字以上で設定してください。';return}
  if(!confirm(email.value+' に本人確認メールを送りますか？'))return;
  ok.disabled=true;
- try{await post('/auth/v1/signup',{email:email.value.trim(),password:pw.value});msg.textContent='確認メールをご確認ください。登録済みの方はログインしてください。'}
+ try{await post('/auth/v1/signup?redirect_to='+encodeURIComponent('https://kmatsuo828.github.io/-/team.html'),{email:email.value.trim(),password:pw.value});msg.textContent='最新のメールの「Confirm email address」を押してください。登録済みの方はログインできます。'}
  catch{msg.textContent='登録できませんでした。時間をおいて再度お試しください。'}
  finally{ok.disabled=false;pw.value=''}
 };
