@@ -1,0 +1,63 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://bvggviqaffttbxafdkbg.supabase.co; img-src data: blob:; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; frame-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><title>共有見積</title>
+<style>
+*{box-sizing:border-box}body{background:#eef4f7;font:16px/1.65 system-ui;color:#193b52;margin:0;padding:20px}
+main{max-width:424px;margin:6vh auto;padding:28px;background:white;border-radius:18px;box-shadow:0 9px 40px #193b5210}
+h1{margin:3px 0 8px;font-size:26px}small{font-size:13px;color:#417484}label{display:block;margin:18px 0 6px;font-weight:600;font-size:14px}
+input,button{width:100%;padding:13px;border-radius:9px;border:1px solid #bfced7;background:white;color:inherit;font:inherit}
+button{cursor:pointer;margin-top:12px;font-weight:bold}button:first-of-type{background:#125887;color:white;margin-top:22px;border:0}
+output{display:block;color:#934622;margin-top:12px;font-size:14px}p{font-size:14px;color:#546b79}
+</style></head><body><main><small>マツオ情報ポータル　／　社内用</small><h1>共有見積</h1>
+<p>登録された方だけが、価格と見積履歴を共有できます。</p>
+<form><label for="email">メールアドレス</label><input id="email" type="email" required autocomplete="username" placeholder="登録したアドレス">
+<label for="pw">パスワード</label><input type="password" id="pw" required autocomplete="current-password">
+<button>ログイン</button><button id="signup" type="button">初回登録</button><output role="status"></output>
+<p>初回はパスワードを12文字以上で決めて登録し、届いたメールで本人確認を済ませてから、この画面でログインしてください。</p></form></main>
+<script>
+(()=>{
+const host='https://bvggviqaffttbxafdkbg.supabase.co',apikey='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ2Z2d2aXFhZmZ0dGJ4YWZka2JnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA0ODM1NTcsImV4cCI6MjA5NjA1OTU1N30.jTJM7htcIJxibeOJ-xn2_7Ymxuo-5lesEllSgZslQW4',bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let auth=null,refresh=null;
+async function post(route,data,token){
+ const headers={apikey,'Content-Type':'application/json'};
+ if(token)headers.Authorization='Bearer '+token;
+ const r=await fetch(host+route,{method:'POST',cache:'no-store',credentials:'omit',headers,body:JSON.stringify(data),signal:AbortSignal.timeout(35000)});
+ if(!r.ok)throw Error(String(r.status));
+ return r.status===204?null:r.json();
+}
+async function teamCall(op,arg={}){
+ if(!auth)throw Error();
+ if(auth.expires_at*1000<Date.now()+60000){
+  refresh??=post('/auth/v1/token?grant_type=refresh_token',{refresh_token:auth.refresh_token}).finally(()=>refresh=null);
+  auth=await refresh;
+ }
+ return post('/rest/v1/rpc/team_quote',{op,arg},auth.access_token);
+}
+const form=document.querySelector('form'),msg=document.querySelector('output'),email=document.querySelector('#email'),pw=document.querySelector('#pw');
+const ok=document.querySelector('#signup');
+ok.onclick=async()=>{
+ if(!form.reportValidity())return;
+ if(pw.value.length<12){msg.textContent='初回は12文字以上で設定してください。';return}
+ if(!confirm(email.value+' に本人確認メールを送りますか？'))return;
+ ok.disabled=true;
+ try{await post('/auth/v1/signup',{email:email.value.trim(),password:pw.value});msg.textContent='確認メールをご確認ください。登録済みの方はログインしてください。'}
+ catch{msg.textContent='登録できませんでした。時間をおいて再度お試しください。'}
+ finally{ok.disabled=false;pw.value=''}
+};
+form.onsubmit=async e=>{
+ e.preventDefault();msg.textContent='本人確認中…';form.querySelector('button').disabled=true;ok.disabled=true;
+ try{
+  auth=await post('/auth/v1/token?grant_type=password',{email:email.value.trim(),password:pw.value});
+  pw.value='';msg.textContent='利用権限と価格データを確認中…';
+  const data=await teamCall('load');
+  const [sig,encoded]=data.package.split('.'),body=bytes(encoded);
+  const key=await crypto.subtle.importKey('spki',bytes('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEar8jc+uGwYz6Q3HAPpe2LDwQU1xRjmJXtbU6ezDTPxCrbSOsL2sFrDgWxB8kTYn2Qvwv9/5d8C2drqDK+b9DhA=='),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+  if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,bytes(sig),body))throw Error();
+  window.teamCall=teamCall;
+  window.endTeam=()=>{const t=auth.access_token;auth=null;fetch(host+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey,Authorization:'Bearer '+t},keepalive:true}).catch(()=>{});location.replace(location.pathname)};
+  const html=new TextDecoder('utf8',{fatal:true}).decode(body);
+  document.open();document.write(html);document.close();
+ }catch{msg.textContent=auth?'共有見積を開けません。利用者登録と接続をご確認ください。':'ログインできません。入力内容とメール認証をご確認ください。';auth=null;pw.value='';form.querySelector('button').disabled=false;ok.disabled=false}
+};
+})();
+</script></body></html>
