@@ -28,12 +28,13 @@ async function post(route,data,token){
 }
 const keep=document.querySelector('#remember'),slot='team-quote-session-v1';
 const returned=!!location.hash||new URLSearchParams(location.search).has('error');
-let remembered=false;
-function stored(){try{return JSON.parse(localStorage.getItem(slot)||'null')}catch{return null}}
-function clearSaved(){try{localStorage.removeItem(slot)}catch{}}
+let remembered=false,tabOnly=false;
+function storage(){return tabOnly?sessionStorage:localStorage}
+function stored(){try{return JSON.parse(storage().getItem(slot)||'null')}catch{return null}}
+function clearSaved(){try{storage().removeItem(slot)}catch{}}
 function rememberSession(){
  if(!auth?.refresh_token||!auth?.user?.id)return;
- try{localStorage.setItem(slot,JSON.stringify({uid:auth.user.id,token:auth.refresh_token}));remembered=true}
+ try{storage().setItem(slot,JSON.stringify({uid:auth.user.id,token:auth.refresh_token}));remembered=true}
  catch{remembered=false;alert('この端末ではログインを維持できません。今回だけログインします。')}
 }
 async function renew(){
@@ -102,7 +103,10 @@ async function startLogin(saved){
   const [sig,encoded]=data.package.split('.'),body=bytes(encoded);
   const key=await crypto.subtle.importKey('spki',bytes('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEar8jc+uGwYz6Q3HAPpe2LDwQU1xRjmJXtbU6ezDTPxCrbSOsL2sFrDgWxB8kTYn2Qvwv9/5d8C2drqDK+b9DhA=='),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
   if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,bytes(sig),body))throw Error();
-  if(!saved){clearSaved();if(keep.checked)rememberSession()}
+  if(!saved){
+   tabOnly=false;clearSaved();tabOnly=true;clearSaved();
+   tabOnly=!keep.checked;rememberSession();
+  }
   window.teamCall=teamCall;
   window.endTeam=()=>{const t=auth.access_token;if(remembered&&stored()?.uid===auth.user?.id)clearSaved();remembered=false;auth=null;fetch(host+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey,Authorization:'Bearer '+t},keepalive:true}).catch(()=>{});location.replace(location.pathname)};
   const html=new TextDecoder('utf8',{fatal:true}).decode(body);
@@ -110,8 +114,9 @@ async function startLogin(saved){
  }catch(err){if(saved&&['400','401','403'].includes(err.message)&&stored()?.uid===saved.uid)clearSaved();
  remembered=false;msg.textContent=saved?'自動ログインができませんでした。もう一度ログインしてください。':auth?'共有見積を開けません。利用者登録と接続をご確認ください。':'ログインできません。入力内容とメール認証をご確認ください。';auth=null;pw.value='';form.querySelector('button').disabled=false;ok.disabled=false}
 };
-const saved=stored();
-if(!returned&&saved?.uid&&saved?.token){keep.checked=true;startLogin(saved)}
-window.addEventListener('storage',e=>{if(e.key===slot&&remembered&&stored()?.uid!==auth?.user?.id){auth=null;location.reload()}});
+let saved=stored();
+if(!saved){tabOnly=true;saved=stored()}
+if(!returned&&saved?.uid&&saved?.token){keep.checked=!tabOnly;startLogin(saved)}
+window.addEventListener('storage',e=>{if(e.storageArea===storage()&&e.key===slot&&remembered&&stored()?.uid!==auth?.user?.id){auth=null;location.reload()}});
 })();
 </script></body></html>
