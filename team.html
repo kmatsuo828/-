@@ -12,6 +12,7 @@ output{display:block;color:#934622;margin-top:12px;font-size:14px}p{font-size:14
 <p>登録された方だけが、価格と見積履歴を共有できます。</p>
 <form><output role="status"></output><label for="email">メールアドレス</label><input id="email" type="email" required autocomplete="username" placeholder="登録したアドレス">
 <label for="pw">パスワード</label><input type="password" id="pw" required autocomplete="current-password">
+<label style="display:flex;align-items:center;gap:8px;font-weight:400"><input id="remember" type="checkbox" style="width:18px;height:18px;flex:none">この端末でログインを維持</label><small>ご本人専用の端末でのみ選択してください。</small>
 <button>ログイン</button><button id="signup" type="button">初回登録</button>
 <p>初回はパスワードを12文字以上で決めて登録し、届いたメールで本人確認を済ませてから、この画面でログインしてください。</p></form></main>
 <script>
@@ -25,10 +26,33 @@ async function post(route,data,token){
  if(!r.ok)throw Error(String(r.status));
  return r.status===204?null:r.json();
 }
+const keep=document.querySelector('#remember'),slot='team-quote-session-v1';
+const returned=!!location.hash||new URLSearchParams(location.search).has('error');
+let remembered=false;
+function stored(){try{return JSON.parse(localStorage.getItem(slot)||'null')}catch{return null}}
+function clearSaved(){try{localStorage.removeItem(slot)}catch{}}
+function rememberSession(){
+ if(!auth?.refresh_token||!auth?.user?.id)return;
+ try{localStorage.setItem(slot,JSON.stringify({uid:auth.user.id,token:auth.refresh_token}));remembered=true}
+ catch{remembered=false;alert('この端末ではログインを維持できません。今回だけログインします。')}
+}
+async function renew(){
+ const refreshNow=async()=>{
+  const old=remembered?stored():null;
+  if(remembered&&old?.uid!==auth?.user?.id)throw Error('changed');
+  const token=old?.token||auth.refresh_token;
+  const fresh=await post('/auth/v1/token?grant_type=refresh_token',{refresh_token:token});
+  if(!auth||auth.user?.id!==fresh.user?.id||(remembered&&stored()?.token!==token))throw Error('changed');
+  auth=fresh;
+  if(remembered)rememberSession();
+  return fresh;
+ };
+ return navigator.locks? navigator.locks.request(slot,refreshNow):refreshNow();
+}
 async function teamCall(op,arg={}){
- if(!auth)throw Error();
+ if(!auth||(remembered&&stored()?.uid!==auth.user?.id))throw Error();
  if(auth.expires_at*1000<Date.now()+60000){
-  refresh??=post('/auth/v1/token?grant_type=refresh_token',{refresh_token:auth.refresh_token}).finally(()=>refresh=null);
+  refresh??=renew().finally(()=>refresh=null);
   auth=await refresh;
  }
  return post('/rest/v1/rpc/team_quote',{op,arg},auth.access_token);
@@ -67,20 +91,27 @@ ok.onclick=async()=>{
  catch{msg.textContent='登録できませんでした。時間をおいて再度お試しください。'}
  finally{ok.disabled=false;pw.value=''}
 };
-form.onsubmit=async e=>{
- e.preventDefault();msg.textContent='本人確認中…';form.querySelector('button').disabled=true;ok.disabled=true;
+form.onsubmit=e=>{e.preventDefault();startLogin(null)};
+async function startLogin(saved){
+ msg.textContent='本人確認中…';form.querySelector('button').disabled=true;ok.disabled=true;
  try{
-  auth=await post('/auth/v1/token?grant_type=password',{email:email.value.trim(),password:pw.value});
+  if(saved){auth={user:{id:saved.uid},refresh_token:saved.token};remembered=true;await renew()}
+  else auth=await post('/auth/v1/token?grant_type=password',{email:email.value.trim(),password:pw.value});
   pw.value='';msg.textContent='利用権限と価格データを確認中…';
   const data=await teamCall('load');
   const [sig,encoded]=data.package.split('.'),body=bytes(encoded);
   const key=await crypto.subtle.importKey('spki',bytes('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEar8jc+uGwYz6Q3HAPpe2LDwQU1xRjmJXtbU6ezDTPxCrbSOsL2sFrDgWxB8kTYn2Qvwv9/5d8C2drqDK+b9DhA=='),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
   if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,bytes(sig),body))throw Error();
+  if(!saved){clearSaved();if(keep.checked)rememberSession()}
   window.teamCall=teamCall;
-  window.endTeam=()=>{const t=auth.access_token;auth=null;fetch(host+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey,Authorization:'Bearer '+t},keepalive:true}).catch(()=>{});location.replace(location.pathname)};
+  window.endTeam=()=>{const t=auth.access_token;if(remembered&&stored()?.uid===auth.user?.id)clearSaved();remembered=false;auth=null;fetch(host+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey,Authorization:'Bearer '+t},keepalive:true}).catch(()=>{});location.replace(location.pathname)};
   const html=new TextDecoder('utf8',{fatal:true}).decode(body);
   document.open();document.write(html);document.close();
- }catch{msg.textContent=auth?'共有見積を開けません。利用者登録と接続をご確認ください。':'ログインできません。入力内容とメール認証をご確認ください。';auth=null;pw.value='';form.querySelector('button').disabled=false;ok.disabled=false}
+ }catch(err){if(saved&&['400','401','403'].includes(err.message)&&stored()?.uid===saved.uid)clearSaved();
+ remembered=false;msg.textContent=saved?'自動ログインができませんでした。もう一度ログインしてください。':auth?'共有見積を開けません。利用者登録と接続をご確認ください。':'ログインできません。入力内容とメール認証をご確認ください。';auth=null;pw.value='';form.querySelector('button').disabled=false;ok.disabled=false}
 };
+const saved=stored();
+if(!returned&&saved?.uid&&saved?.token){keep.checked=true;startLogin(saved)}
+window.addEventListener('storage',e=>{if(e.key===slot&&remembered&&stored()?.uid!==auth?.user?.id){auth=null;location.reload()}});
 })();
 </script></body></html>
