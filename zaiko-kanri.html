@@ -741,16 +741,14 @@ body.font-xl #priceMakerFilter{width:124px;}
   <div class="section-hd" style="margin-bottom:10px"><h2>PDF出力</h2></div>
 
   <!-- 見積書作成（最上部） -->
-  <button class="btn btn-amber btn-full" onclick="openQuote()" style="padding:14px;font-size:16px;margin-bottom:10px;">📋 見積業務・保存済み見積</button>
-  <a href="./team.html" class="btn btn-blue btn-full" style="display:block;text-align:center;padding:14px;margin-bottom:12px;text-decoration:none">共有見積（VPN不要・クラウド保存）</a>
-  <a href="./portable.html" class="btn btn-blue btn-full" style="display:block;text-align:center;padding:14px;margin-bottom:12px;text-decoration:none">持出見積（VPN不要・端末保存）</a>
+  <a href="./team.html" class="btn btn-amber btn-full" style="display:block;text-align:center;padding:14px;font-size:16px;margin-bottom:10px;text-decoration:none">📋 見積書</a>
   <div id="quote-setup" hidden style="padding:12px;margin-bottom:12px;background:var(--surface);border-radius:10px;line-height:1.7;font-size:14px">
-    <strong>初回のみ、見積の接続先を設定してください</strong>
-    <p>同じブラウザで業務ダッシュボードの「価格」→「ポータル連携を設定」を開いてください。設定後はこのボタンから見積と履歴を開けます。</p>
+    <strong>旧ダッシュボードへの自動取込には接続設定が必要です</strong>
+    <p>同じブラウザで業務ダッシュボードの「価格」→「ポータル連携を設定」を開いてください。設定後、取込操作をやり直してください。</p>
   </div>
   <details id="quote-archive" hidden style="margin-bottom:12px;font-size:13px">
     <summary style="cursor:pointer;padding:8px 0">旧端末の見積を引き継ぐ</summary>
-    <p>履歴にない見積を選んで保存し、見積業務の「旧見積の取込」でファイルを選んでください。社内用ファイルのため社外に送らないでください。</p>
+    <p>履歴にない見積を選んで保存し、見積書の「JSON取込」でファイルを選んでください。社内用ファイルのため社外に送らないでください。</p>
     <select class="form-select" aria-label="引き継ぐ見積" id="old-quote"></select>
     <button type="button" id="export-quote" class="btn btn-secondary btn-full" onclick="downloadOldQuote()">選択した見積を保存</button>
   </details>
@@ -5132,7 +5130,6 @@ function showOldQuotes(){
     list.add(new Option([q.date,q.customer,q.title||q.filename].filter(Boolean).join(' ｜ '),i));
   }
   document.getElementById('quote-archive').hidden=!archivedQuotes.length;
-  document.getElementById('quote-setup').hidden=!!dashboardOrigin();
 }
 function downloadOldQuote(){
   const doc=archivedQuotes[document.getElementById('old-quote').selectedIndex];
