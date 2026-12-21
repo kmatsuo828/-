@@ -746,12 +746,7 @@ body.font-xl #priceMakerFilter{width:124px;}
     <strong>旧ダッシュボードへの自動取込には接続設定が必要です</strong>
     <p>同じブラウザで業務ダッシュボードの「価格」→「ポータル連携を設定」を開いてください。設定後、取込操作をやり直してください。</p>
   </div>
-  <details id="quote-archive" hidden style="margin-bottom:12px;font-size:13px">
-    <summary style="cursor:pointer;padding:8px 0">旧端末の見積を引き継ぐ</summary>
-    <p>履歴にない見積を選んで保存し、見積書の「JSON取込」でファイルを選んでください。社内用ファイルのため社外に送らないでください。</p>
-    <select class="form-select" aria-label="引き継ぐ見積" id="old-quote"></select>
-    <button type="button" id="export-quote" class="btn btn-secondary btn-full" onclick="downloadOldQuote()">選択した見積を保存</button>
-  </details>
+
 
   <!-- 請求書作成 -->
   <button class="btn btn-blue btn-full" onclick="openInvoice()" style="padding:14px;font-size:16px;margin-bottom:10px;">🧾 請求書を作成する</button>
@@ -5115,30 +5110,6 @@ function openQuote(fragment=''){
   location.assign(target+quotePath+fragment);
   return true;
 }
-function oldQuotes(){
-  try{
-    const docs=JSON.parse(localStorage.getItem('zaiko_saved_quotes_v1')||'[]');
-    return docs.filter(d=>Array.isArray(d?.lines)&&d.lines.length);
-  }catch(e){return [];}
-}
-let archivedQuotes=[];
-function showOldQuotes(){
-  archivedQuotes=oldQuotes();
-  const list=document.getElementById('old-quote');
-  list.replaceChildren();
-  for(const [i,q] of archivedQuotes.entries()){
-    list.add(new Option([q.date,q.customer,q.title||q.filename].filter(Boolean).join(' ｜ '),i));
-  }
-  document.getElementById('quote-archive').hidden=!archivedQuotes.length;
-}
-function downloadOldQuote(){
-  const doc=archivedQuotes[document.getElementById('old-quote').selectedIndex];
-  if(!doc)return;
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(doc)],{type:'application/json'}));
-  a.download='portal-quote-'+Date.now()+'.json';a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-}
 function importQuoteData(q){
   if(!Array.isArray(q?.lines)||!q.lines.length)return {ok:false,errors:[{reason:'明細がありません'}]};
   const errors=[];
@@ -5148,13 +5119,11 @@ function importQuoteData(q){
   return {ok:redirected,redirected,lines:q.lines.length};
 }
 function setupPortalApp(){
-  showOldQuotes();
   const returned=location.hash.match(/^#portal-return=(https:\/\/[a-z0-9.-]+\.ts\.net:\d+)$/i);
   if(returned){
     history.replaceState(null,'',location.pathname+location.search);
     if(!dashboardOrigin()&&confirm('この業務ダッシュボードを見積の接続先として保存しますか？\\n'+returned[1])){
       localStorage.setItem('quote-dashboard',returned[1]);
-      showOldQuotes();
     }
     switchScreen('pdf');
   }
