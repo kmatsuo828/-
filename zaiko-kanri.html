@@ -957,7 +957,8 @@ body.font-xl #priceMakerFilter{width:124px;}
       <button class="btn btn-secondary" style="width:100%;margin-top:6px;padding:7px;font-size:12px;" type="button" onclick="aiDetectSeriesSingle()">🤖 この型番のシリーズをAIで判定</button>
       <div style="font-size:11px;color:var(--ink3);margin-top:3px;">価格ページ・見積書で絞り込みできます（任意）</div>
     </div>
-    <div class="form-group"><label class="form-label">型番・商品名</label><input type="text" class="form-input" id="inp-name" placeholder="例: CS225DFL" list="productNameList" autocomplete="off"></div>
+    <div class="form-group"><label class="form-label">型番（品番）</label><input type="text" class="form-input" id="inp-name" placeholder="例: CS225DFL" list="productNameList" autocomplete="off"></div>
+    <div class="form-group"><label class="form-label">品名・仕様</label><input type="text" class="form-input" id="inp-hinmei" placeholder="例: フルカラーコンセント（グレー）" autocomplete="off"></div>
     <div class="form-group">
       <label class="form-label">在庫数（台）</label>
       <div class="wh-qty-grid">
@@ -1947,6 +1948,7 @@ let HAS_CATEGORY = false;
 let HAS_CUSTOMERS = false;
 let HAS_YEARMODEL = false;
 let HAS_SERIES = false;
+let HAS_HINMEI = false;   // products.hinmei（品名。品番は name、品名は hinmei に分けて持つ・2026-12-25）
 let HAS_SETTINGS = false; // app_settingsテーブル（価格ルールの全端末共有用・任意）
 let HAS_MASTER = false;   // product_masterテーブル（販売管理システム商品マスタ・約6万件・任意）
 const PRESET_CATEGORIES_BASE=['業務用エアコン','配管・部材','コンセント','スイッチ','ケーブル・電線','分電盤・ブレーカー','照明器具','換気・送風機','給湯・温水','その他'];
@@ -2029,9 +2031,9 @@ function savePassword(pw){ localStorage.setItem(PK,pw); }
 
 // ─── DB operations ───────────────────────────────────────────────
 async function loadProducts(){
-  var rows = await supaFetch('products?select=*&order=maker,name');
+  var rows = await supaFetch('products?select=*&order=maker,name,id');
   data.products = (rows||[]).map(function(r){
-    return Object.assign({category:'',yearmodel:'',series:''}, r, {reserves: r.reserves||[], category: r.category||'', yearmodel: r.yearmodel||'', series: r.series||''});
+    return Object.assign({category:'',yearmodel:'',series:'',hinmei:''}, r, {hinmei: r.hinmei||'', reserves: r.reserves||[], category: r.category||'', yearmodel: r.yearmodel||'', series: r.series||''});
   });
 }
 
@@ -2046,6 +2048,7 @@ async function upsertProduct(p, opts){
   if(HAS_CATEGORY) row.category = p.category||'';
   if(HAS_YEARMODEL) row.yearmodel = p.yearmodel||'';
   if(HAS_SERIES) row.series = p.series||'';
+  if(HAS_HINMEI) row.hinmei = p.hinmei||'';
   if(opts && opts.omit) opts.omit.forEach(function(k){ delete row[k]; });
   return supaFetch('products?on_conflict=id','POST',row,{
     'Prefer':'resolution=merge-duplicates,return=minimal'
@@ -2120,13 +2123,13 @@ function confirmShipIntoReserve(p, wh, qty){
 }
 
 // ─── 手動入力・AI読み取りで初めて出てきた商品名を商品データへ自動登録 ─────
-async function ensureProductExists(name, maker, category, sell, teika){
+async function ensureProductExists(name, maker, category, sell, teika, hinmei){
   name = (name||'').trim();
   if(!name) return null;
   var existing = findProductByName(name);
   if(existing) return existing;
   var qo={}; WH_KEYS.forEach(function(w){qo[w]=0;});
-  var newP = Object.assign({id:uid(),maker:(maker||'').trim(),category:(category||'').trim(),name:name},qo,
+  var newP = Object.assign({id:uid(),maker:(maker||'').trim(),category:(category||'').trim(),name:name,hinmei:(hinmei||'').trim()},qo,
     {teika:teika||0,cost:0,sell:sell||0,note:'',reserves:[]});
   data.products.push(newP);
   try{ await upsertProduct(newP); }catch(e){ newP._saveFailed=true; /* non-fatal: keep local */ }
@@ -2166,9 +2169,10 @@ async function detectCapabilities(){
     probe('products?select=series&limit=1'),
     probe('customers?select=id&limit=1'),
     probe('app_settings?select=key&limit=1'),
-    probe('product_master?select=id&limit=1')
+    probe('product_master?select=id&limit=1'),
+    probe('products?select=hinmei&limit=1')
   ]);
-  HAS_CATEGORY=r[0]; HAS_YEARMODEL=r[1]; HAS_SERIES=r[2]; HAS_CUSTOMERS=r[3]; HAS_SETTINGS=r[4]; HAS_MASTER=r[5];
+  HAS_CATEGORY=r[0]; HAS_YEARMODEL=r[1]; HAS_SERIES=r[2]; HAS_CUSTOMERS=r[3]; HAS_SETTINGS=r[4]; HAS_MASTER=r[5]; HAS_HINMEI=r[6];
 }
 
 // ─── Customers (得意先) ───────────────────────────────────────────
@@ -2428,7 +2432,7 @@ async function startAutoCategory(){
   await runAutoCategoryAI(products);
 }
 async function runAutoCategoryAI(products){
-  var list=products.map(function(p,i){ return {idx:i,id:p.id,maker:p.maker||'',name:p.name,currentCategory:p.category||''}; });
+  var list=products.map(function(p,i){ return {idx:i,id:p.id,maker:p.maker||'',name:p.name+(p.hinmei?' '+p.hinmei:''),currentCategory:p.category||''}; });
   var prompt=[
     'あなたは電材・設備機器商社の商品管理担当です。',
     '以下の商品リスト（型番・メーカー・現在のジャンル）に対して、最も適切なジャンル（商品分類）を割り当ててください。',
@@ -3782,7 +3786,7 @@ function renderWhDetailList(){
   var items=data.products.filter(function(p){
     if((p[wh]||0)===0) return false;
     if(!q) return true;
-    return p.name.toLowerCase().indexOf(q)>=0||(p.maker||'').toLowerCase().indexOf(q)>=0||(p.category||'').toLowerCase().indexOf(q)>=0;
+    return p.name.toLowerCase().indexOf(q)>=0||(p.hinmei||'').toLowerCase().indexOf(q)>=0||(p.maker||'').toLowerCase().indexOf(q)>=0||(p.category||'').toLowerCase().indexOf(q)>=0;
   }).sort(function(a,b){return (b[wh]||0)-(a[wh]||0);});
   var el=document.getElementById('whDetailBody');
   if(!items.length){
@@ -3797,7 +3801,7 @@ function renderWhDetailList(){
     return '<div class="wh-detail-item" onclick="closeModal(\'modalWhDetail\');openOperation('+escJs(p.id)+')">'
       +'<div style="flex:1;min-width:0;">'
       +'<div class="wh-detail-name" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+esc(p.name)+rsv+'</div>'
-      +'<div class="wh-detail-meta">'+tags+'</div>'
+      +'<div class="wh-detail-meta">'+(p.hinmei?esc(p.hinmei)+' ':'')+tags+'</div>'
       +(p.note?'<div style="font-size:10px;color:var(--ink3);margin-top:2px;">📝 '+esc(p.note)+'</div>':'')
       +'</div>'
       +'<div class="wh-detail-qty" style="margin-left:12px;">'+freeQty+'<span style="font-size:11px;color:var(--ink3);font-weight:400;font-family:\'Noto Sans JP\',sans-serif;"> 台</span></div>'
@@ -3850,7 +3854,7 @@ function renderList(){
   let items=data.products.filter(p=>{
     const totalStock=WH_KEYS.reduce((s,w)=>s+(p[w]||0),0);
     if(totalStock===0) return false; // 在庫ゼロは非表示（取り置きのみでも在庫がある場合は表示）
-    const mq=!q||p.name.toLowerCase().includes(q)||(p.maker||'').toLowerCase().includes(q)||(p.category||'').toLowerCase().includes(q)||(p.note||'').toLowerCase().includes(q);
+    const mq=!q||p.name.toLowerCase().includes(q)||(p.hinmei||'').toLowerCase().includes(q)||(p.maker||'').toLowerCase().includes(q)||(p.category||'').toLowerCase().includes(q)||(p.note||'').toLowerCase().includes(q);
     const mwh=wh==='all'||(p[wh]||0)>0;
     const mmk=mk==='all'||(p.maker||'')===mk;
     const mct=ct==='all'||(ct==='__none__'?!(p.category||'').trim():(p.category||'').trim()===ct);
@@ -3882,6 +3886,7 @@ function renderList(){
     return`<div class="product-card" onclick="openOperation(${escJs(p.id)})">
       ${tags?`<div>${tags}</div>`:''}
       <div class="pc-top"><div class="pc-name">${esc(p.name)}</div><div class="pc-total">${total}<span> 台</span></div></div>
+      ${p.hinmei?`<div style="font-size:12px;color:var(--ink2);margin-top:2px;">${esc(p.hinmei)}</div>`:''}
       <div class="pc-warehouses">${badges||'<span style="font-size:12px;color:var(--ink3)">在庫なし</span>'}</div>
       ${rHtml}${sellBadge}${p.note?`<div style="font-size:11px;color:var(--ink3);margin-top:4px;">📝 ${esc(p.note)}</div>`:''}
     </div>`;
@@ -3942,7 +3947,7 @@ function renderPriceList(){
   const cat=(document.getElementById('priceCatFilter')||{value:'all'}).value;
   const ser=(document.getElementById('priceSeriesFilter')||{value:'all'}).value;
   let items=data.products.filter(p=>{
-    const mq=!q||p.name.toLowerCase().includes(q)||(p.maker||'').toLowerCase().includes(q)||(p.series||'').toLowerCase().includes(q);
+    const mq=!q||p.name.toLowerCase().includes(q)||(p.hinmei||'').toLowerCase().includes(q)||(p.maker||'').toLowerCase().includes(q)||(p.series||'').toLowerCase().includes(q);
     const mmk=mk==='all'||(p.maker||'')===mk;
     const mcat=cat==='all'||(p.category||'')===cat;
     const mser=ser==='all'||(!hasSeriesSupport(p.category))||(ser==='__none__'?!(p.series||'').trim():(p.series||'').trim()===ser);
@@ -3977,6 +3982,7 @@ function renderPriceList(){
           <div style="display:flex;align-items:center;flex-wrap:wrap;">
             <div class="price-card-name">${esc(p.name)}</div>${seriesBadge}${teikaStatus}
           </div>
+          ${p.hinmei?`<div style="font-size:12px;color:var(--ink2);margin-top:2px;">${esc(p.hinmei)}</div>`:''}
           <div class="price-card-maker" style="display:flex;align-items:center;gap:4px;">${makerLogoHtml(p.maker||'',14)} ${esc(p.maker||'―')} ${p.category?'・ '+esc(p.category):''}</div>
         </div>
         <div style="text-align:right;">${mpHtml}<button onclick="editPriceProduct(${escJs(p.id)})" style="display:block;margin-top:4px;background:var(--surface2);border:none;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:'MS Gothic','MS PGothic','Noto Sans JP',sans-serif;color:var(--ink2);">✏️ 編集</button></div>
@@ -4025,6 +4031,7 @@ function closeModal(id){
 function openAddModal(){
   document.getElementById('modalProductTitle').textContent='商品を追加';
   ['inp-maker','inp-name','inp-note','inp-category'].forEach(id=>document.getElementById(id).value='');
+  var hmNew=document.getElementById('inp-hinmei'); if(hmNew) hmNew.value='';
   var si=document.getElementById('inp-series'); if(si) si.value='';
   document.getElementById('autoCalcNote').style.display='none';
   WH_KEYS.forEach(w=>document.getElementById('inp-'+w).value=0);
@@ -4050,6 +4057,7 @@ function openProductEdit(){
   document.getElementById('inp-maker').value=p.maker||'';
   document.getElementById('inp-category').value=p.category||'';
   document.getElementById('inp-name').value=p.name;
+  var hmEd=document.getElementById('inp-hinmei'); if(hmEd) hmEd.value=p.hinmei||'';
   WH_KEYS.forEach(w=>document.getElementById('inp-'+w).value=p[w]||0);
   _editStockSnap={id:p.id,v:WH_KEYS.reduce((o,w)=>{o[w]=p[w]||0;return o;},{})};
   document.getElementById('inp-teika').value=p.teika||'';
@@ -4266,12 +4274,12 @@ function populateProductDropdown(key){
   const mk=document.getElementById(cfg.maker).value;
   const q=normalizePN(inp.value);
   let prods=mk?data.products.filter(p=>(p.maker||'')===mk):data.products.slice();
-  if(q) prods=prods.filter(p=>normalizePN(p.name).includes(q)||normalizePN(p.maker).includes(q));
+  if(q) prods=prods.filter(p=>normalizePN(p.name).includes(q)||normalizePN(p.hinmei).includes(q)||normalizePN(p.maker).includes(q));
   const total=prods.length;
   const shown=prods.slice(0,PRODUCT_DD_MAX);
   let localHtml=shown.map(p=>{
     const stock=getTotalFreeQty?getTotalFreeQty(p):0;
-    const sub=`${esc(p.maker||'メーカー未設定')}・在庫${stock}台`;
+    const sub=`${p.hinmei?esc(p.hinmei)+'・':''}${esc(p.maker||'メーカー未設定')}・在庫${stock}台`;
     return `<div class="maker-dropdown-item${p.id===selectedId?' selected':''}" onclick="selectProduct('${key}',${escJs(p.id)})">${esc(p.name)}<span style="display:block;font-size:11px;color:var(--ink3);">${sub}</span></div>`;
   }).join('');
   if(total>PRODUCT_DD_MAX){
@@ -4353,7 +4361,7 @@ async function selectFromMasterIntoInventory(key, idx){
   const mEl=document.getElementById(cfg.dd+'-master');
   if(mEl) mEl.innerHTML='<div class="maker-dropdown-item" style="color:var(--ink3);cursor:default;">登録中…</div>';
   try{
-    const p=await ensureProductExists(v.name, v.maker, '', v.sell, v.teika);
+    const p=await ensureProductExists(v.name, v.maker, '', v.sell, v.teika, v.hinmei);
     if(!p) return;
     selectProduct(key, p.id);
   }catch(e){
@@ -4792,11 +4800,20 @@ ${existingList}
   }
 }
 
+// 明細の品名欄。品名の登録があればそれを使い、無ければ従来どおり分類・シリーズで埋める
+function productHinmei(p){
+  if((p.hinmei||'').trim()) return p.hinmei.trim();
+  return [p.category||'',p.series?p.series+'シリーズ':''].filter(Boolean).join(' ');
+}
+// 同じ品番が複数行あるときの選び方。分割前から品番だけで登録されていた行（品名なし）を優先する
+function _pickProductRow(list){
+  return list.find(function(p){return !(p.hinmei||'').trim();}) || list[0] || null;
+}
 function findProductByName(name){
   if(!name) return null;
   var n=name.toLowerCase().trim();
-  return data.products.find(function(p){return p.name.toLowerCase().trim()===n;})
-    || data.products.find(function(p){return p.name.toLowerCase().replace(/[-\s]/g,'')===n.replace(/[-\s]/g,'');})
+  return _pickProductRow(data.products.filter(function(p){return p.name.toLowerCase().trim()===n;}))
+    || _pickProductRow(data.products.filter(function(p){return p.name.toLowerCase().replace(/[-\s]/g,'')===n.replace(/[-\s]/g,'');}))
     || null;
 }
 
@@ -5251,7 +5268,7 @@ function openInvoice(){
 function updateInvoiceProductOptions(){
   var mk=document.getElementById('invoice-add-maker').value;
   var prods=data.products.filter(function(p){return (p.maker||'')===mk;});
-  document.getElementById('invoice-add-product').innerHTML='<option value="">── 品番選択 ──</option>'+prods.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>';}).join('');
+  document.getElementById('invoice-add-product').innerHTML='<option value="">── 品番選択 ──</option>'+prods.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name)+(p.hinmei?'　'+esc(p.hinmei):'')+'</option>';}).join('');
 }
 function addInvoiceLine(){
   var pid=document.getElementById('invoice-add-product').value;
@@ -5259,7 +5276,7 @@ function addInvoiceLine(){
   var qty=parseInt(document.getElementById('invoice-add-qty').value)||1;
   var p=data.products.find(function(x){return x.id===pid;});
   if(!p) return;
-  var hinmeiParts=[p.maker||'',p.category||'',p.series?p.series+'シリーズ':''].filter(Boolean);
+  var hinmeiParts=[p.maker||'',productHinmei(p)].filter(Boolean);
   invoiceLines.push({pid:p.id,name:p.name,hinmei:hinmeiParts.join(' '),qty:qty,unit:'台',tanka:p.sell||0,bikou:''});
   renderInvoiceLines();
 }
@@ -5270,7 +5287,7 @@ function addInvoiceLineManual(){
 // 手入力で商品名を確定（フォーカスを外した時）したら、未登録なら商品データへ自動登録
 async function _invoiceLineBlur(i){
   var L=invoiceLines[i]; if(!L||!L.name||L.pid) return;
-  var p=await ensureProductExists(L.name, '', '', L.tanka);
+  var p=await ensureProductExists(L.name, '', '', L.tanka, 0, L.hinmei);
   if(p) L.pid=p.id;
 }
 // ─── 写真から請求明細を読み取り追加（AI） ─────────────────────────
@@ -5298,7 +5315,7 @@ async function handleInvoicePhoto(event){
     }
     for(const it of items){
       var tanka=parseFloat(it.tanka)||0;
-      var p=await ensureProductExists(it.name, '', '', tanka);
+      var p=await ensureProductExists(it.name, '', '', tanka, 0, it.hinmei);
       invoiceLines.push({pid:p?p.id:null,name:it.name||'',hinmei:it.hinmei||'',qty:parseInt(it.qty)||1,unit:it.unit||'式',tanka:tanka,bikou:it.bikou||''});
     }
     renderInvoiceLines();
@@ -5691,7 +5708,7 @@ function certAddFilteredProducts(){
     if(mk&&(p.maker||'')!==mk) return false;
     if(ct&&(p.category||'')!==ct) return false;
     if(!q) return true;
-    return ((p.name||'')+' '+(p.maker||'')+' '+(p.note||'')+' '+(p.category||'')).toLowerCase().indexOf(q)>=0;
+    return ((p.name||'')+' '+(p.hinmei||'')+' '+(p.maker||'')+' '+(p.note||'')+' '+(p.category||'')).toLowerCase().indexOf(q)>=0;
   }).slice(0,30);
 }
 function renderCertAddResults(){
@@ -5702,7 +5719,7 @@ function renderCertAddResults(){
     return '<div onclick="addCertLineByPid('+escJs(p.id)+')" style="display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 9px;margin-bottom:4px;cursor:pointer;">'
       +'<div style="flex:1;min-width:0;">'
       +'<div style="font-size:12px;font-weight:700;font-family:\'JetBrains Mono\',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+_certEsc(p.name||'')+'</div>'
-      +'<div style="font-size:10px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+_certEsc((p.maker||'')+(p.category?' ｜ '+p.category:''))+'</div>'
+      +'<div style="font-size:10px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+_certEsc((p.hinmei?p.hinmei+' ｜ ':'')+(p.maker||'')+(p.category?' ｜ '+p.category:''))+'</div>'
       +'</div>'
       +'<span style="flex:none;background:var(--blue);color:#fff;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:700;">＋追加</span>'
       +'</div>';
@@ -5712,8 +5729,7 @@ function addCertLineByPid(pid){
   var p=data.products.find(function(x){return String(x.id)===String(pid);}); if(!p) return;
   var qty=parseFloat((document.getElementById('cert-add-qty')||{value:'1'}).value);
   if(isNaN(qty)) qty=1;
-  var certHinmeiParts=[p.category||'',p.series?p.series+'シリーズ':''].filter(Boolean);
-  certLines.push({name:((p.maker||'')?p.maker+'　':'')+(p.name||''),hinmei:certHinmeiParts.join(' '),qty:qty,unit:'個',ddate:_certDefaultDate()});
+  certLines.push({name:((p.maker||'')?p.maker+'　':'')+(p.name||''),hinmei:productHinmei(p),qty:qty,unit:'個',ddate:_certDefaultDate()});
   renderCertLines();
 }
 function addCertLineManual(){
@@ -6001,6 +6017,8 @@ async function saveProduct(){
   var name = document.getElementById('inp-name').value.trim();
   if(!name){alert('\u578b\u756a\u30fb\u5546\u54c1\u540d\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044');return;}
   var maker = document.getElementById('inp-maker').value.trim();
+  var hmEl = document.getElementById('inp-hinmei');
+  var hinmei = hmEl ? hmEl.value.trim() : null; // 入力欄が無い版では品名に触れない
   var category = document.getElementById('inp-category').value.trim();
   var editId = document.getElementById('inp-edit-id').value;
   var qty={};WH_KEYS.forEach(function(w){qty[w]=parseInt(document.getElementById('inp-'+w).value)||0;});
@@ -6023,12 +6041,13 @@ async function saveProduct(){
           if(qty[w]!==(Number(snap[w])||0)) changedQty[w]=qty[w]; else omitCols.push(w);
         });
         var edited=Object.assign({},data.products[idx],{maker:maker,category:category,name:name},changedQty,{teika:teika,cost:cost,sell:sell,note:note,yearmodel:yearmodel,series:series});
+        if(hinmei!==null) edited.hinmei=hinmei;
         await upsertProduct(edited,{omit:omitCols});
         data.products[idx]=edited;
         await addHistoryDB('henshu',name,'\u5546\u54c1\u60c5\u5831\u3092\u66f4\u65b0');
       }
     }else{
-      var newP = Object.assign({id:uid(),maker:maker,category:category,name:name},qty,{teika:teika,cost:cost,sell:sell,note:note,yearmodel:yearmodel,series:series,reserves:[]});
+      var newP = Object.assign({id:uid(),maker:maker,category:category,name:name},qty,{teika:teika,cost:cost,sell:sell,note:note,yearmodel:yearmodel,series:series,hinmei:hinmei||'',reserves:[]});
       data.products.push(newP);
       await upsertProduct(newP);
       await addHistoryDB('henshu',name,'\u65b0\u898f\u8ffd\u52a0 ['+(maker||'\u30e1\u30fc\u30ab\u30fc\u672a\u8a2d\u5b9a')+']');
